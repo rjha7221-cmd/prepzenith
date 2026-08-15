@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.04) 0%, transparent 50%),
+                radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.04) 0%, transparent 50%),
+                #f1f5f9;
+  --foreground: #0f172a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.05) 0%, transparent 50%),
+                  radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.05) 0%, transparent 50%),
+                  #030712;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: 'Inter', sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Sora', sans-serif;
+}
+
+/* Light Theme overrides for PrepZenith */
+html.light, body.light {
+  --background: radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.04) 0%, transparent 50%),
+                radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.04) 0%, transparent 50%),
+                #f1f5f9;
+  --foreground: #0f172a;
+  color-scheme: light;
+
+  --color-slate-955: #f1f5f9;
+  --color-slate-950: #f8fafc; /* page bg */
+  --color-slate-900: #ffffff; /* cards bg */
+  --color-slate-850: #334155; /* dark text */
+  --color-slate-800: #1e293b; /* dark text */
+  
+  --color-slate-100: #0f172a; /* primary text */
+  --color-slate-150: #0f172a;
+  --color-slate-200: #0f172a; /* headings */
+  --color-slate-350: #1e293b; /* high-contrast labels */
+  --color-slate-300: #1e293b; /* secondary text */
+  --color-slate-400: #334155; /* labels (darker) */
+  --color-slate-500: #475569; /* subtext (darker) */
+  --color-slate-550: #334155;
+  --color-slate-600: #475569;
+  --color-slate-650: #1e293b;
+}
+
+html.light [class*="border-slate-800"], body.light [class*="border-slate-800"] {
+  border-color: #e2e8f0 !important;
+}
+html.light [class*="border-slate-850"], body.light [class*="border-slate-850"] {
+  border-color: #f1f5f9 !important;
+}
+
+/* Dark Theme overrides for PrepZenith */
+html.dark, body.dark {
+  --background: #030712;
+  --foreground: #ededed;
+  color-scheme: dark;
+
+  --color-slate-955: #020617;
+  --color-slate-950: #020617; /* page bg */
+  --color-slate-900: #0f172a; /* cards bg */
+  --color-slate-850: #1e293b; /* dividers */
+  --color-slate-800: #334155; /* borders */
+  
+  --color-slate-100: #f8fafc; /* primary text */
+  --color-slate-150: #f8fafc;
+  --color-slate-200: #e2e8f0; /* headings */
+  --color-slate-350: #cbd5e1; /* secondary text */
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8; /* labels */
+  --color-slate-500: #64748b; /* subtext */
+  --color-slate-550: #94a3b8;
+  --color-slate-600: #64748b;
+  --color-slate-650: #cbd5e1;
+}
+
+/* Desktop Sidebar Collapse overrides */
+@media (min-width: 1024px) {
+  html.sidebar-collapsed aside {
+    width: 72px !important;
+    padding-left: 0.5rem !important;
+    padding-right: 0.5rem !important;
+    align-items: center !important;
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  }
+  html.sidebar-collapsed aside nav {
+    align-items: center !important;
+    width: 100% !important;
+  }
+  html.sidebar-collapsed aside nav a {
+    justify-content: center !important;
+    width: 44px !important;
+    height: 44px !important;
+    padding: 0 !important;
+    border-radius: 12px !important;
+    border-left-width: 0px !important;
+  }
+  html.sidebar-collapsed aside nav a span {
+    display: none !important;
+  }
+  html.sidebar-collapsed aside div.px-3 {
+    display: none !important;
+  }
+  html.sidebar-collapsed aside div.bg-slate-900\/60 {
+    display: none !important;
+  }
+}
