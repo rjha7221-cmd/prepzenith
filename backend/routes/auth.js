@@ -123,7 +123,7 @@ router.post('/send-otp', async (req, res) => {
       expiresAt: Date.now() + 5 * 60 * 1000
     };
 
-    // Configure Nodemailer SMTP transporter with 5-second timeouts
+    // Configure Nodemailer SMTP transporter with 5-second timeouts and IPv4 forcing
     const transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
       port: parseInt(process.env.SMTP_PORT || '587'),
@@ -134,7 +134,8 @@ router.post('/send-otp', async (req, res) => {
       },
       connectionTimeout: 5000,
       greetingTimeout: 5000,
-      socketTimeout: 5000
+      socketTimeout: 5000,
+      family: 4
     });
 
     const mailOptions = {
