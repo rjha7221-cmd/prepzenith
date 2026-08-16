@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
+import dns from 'dns';
 import db from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
 import multer from 'multer';
@@ -123,6 +124,11 @@ router.post('/send-otp', async (req, res) => {
       expiresAt: Date.now() + 5 * 60 * 1000
     };
 
+    // Custom lookup function to strictly resolve to IPv4 addresses to bypass Render outbound IPv6 blocks
+    const dnsLookup = (hostname, options, callback) => {
+      dns.lookup(hostname, { ...options, family: 4 }, callback);
+    };
+
     // Configure Nodemailer SMTP transporter with 5-second timeouts and IPv4 forcing
     const transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
@@ -135,7 +141,7 @@ router.post('/send-otp', async (req, res) => {
       connectionTimeout: 5000,
       greetingTimeout: 5000,
       socketTimeout: 5000,
-      family: 4
+      lookup: dnsLookup
     });
 
     const mailOptions = {
