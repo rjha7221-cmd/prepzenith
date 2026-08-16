@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
 import dns from 'dns';
 import axios from 'axios';
+import https from 'https';
 import db from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
 import multer from 'multer';
@@ -180,6 +181,7 @@ router.post('/send-otp', async (req, res) => {
           'Authorization': `Bearer ${resendApiKey}`,
           'Content-Type': 'application/json'
         },
+        httpsAgent: new https.Agent({ family: 4 }), // Force IPv4 resolution to bypass Render outbound IPv6 issue
         timeout: 5000
       });
 
