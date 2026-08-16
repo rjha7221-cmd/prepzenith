@@ -20,8 +20,8 @@ interface AuthContextType {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string, fullName: string) => Promise<void>;
-  sendOtp: (email: string) => Promise<string>;
+  signup: (email: string, password: string, fullName: string, otp: string) => Promise<void>;
+  sendOtp: (email: string, type?: string) => Promise<string>;
   loginWithOtp: (email: string, otp: string) => Promise<void>;
   logout: () => void;
   refreshProfile: () => Promise<void>;
@@ -70,10 +70,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signup = async (email: string, password: string, fullName: string) => {
+  const signup = async (email: string, password: string, fullName: string, otp: string) => {
     setLoading(true);
     try {
-      const response = await api.post('/auth/signup', { email, password, fullName });
+      const response = await api.post('/auth/signup', { email, password, fullName, otp });
       const { token, user: userData } = response.data;
       localStorage.setItem('token', token);
       setUser(userData);
@@ -85,9 +85,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const sendOtp = async (email: string): Promise<string> => {
+  const sendOtp = async (email: string, type?: string): Promise<string> => {
     try {
-      const response = await api.post('/auth/send-otp', { email });
+      const response = await api.post('/auth/send-otp', { email, type });
       return response.data.message;
     } catch (error: any) {
       throw new Error(error.response?.data?.message || 'Failed to send OTP');

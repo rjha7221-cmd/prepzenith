@@ -48,13 +48,37 @@ const activeOtps = {};
 
 // SIGNUP
 router.post('/signup', async (req, res) => {
-  const { email, password, fullName } = req.body;
+  const { email, password, fullName, otp } = req.body;
 
-  if (!email || !password || !fullName) {
-    return res.status(400).json({ message: 'All fields are required' });
+  if (!email || !password || !fullName || !otp) {
+    return res.status(400).json({ message: 'All fields including email verification OTP are required' });
   }
 
   const sanitizedEmail = email.trim().toLowerCase();
+
+  // Enforce valid email criteria
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(sanitizedEmail)) {
+    return res.status(400).json({ message: 'Please enter a valid email address structure (e.g. name@domain.com).' });
+  }
+
+  // Verify OTP
+  const record = activeOtps[sanitizedEmail];
+  if (!record) {
+    return res.status(400).json({ message: 'Verification OTP not found. Please request an OTP code first.' });
+  }
+
+  if (Date.now() > record.expiresAt) {
+    delete activeOtps[sanitizedEmail];
+    return res.status(400).json({ message: 'Verification OTP has expired. Please request a new code.' });
+  }
+
+  if (record.otp !== otp) {
+    return res.status(400).json({ message: 'Invalid verification OTP code. Please enter the correct code.' });
+  }
+
+  // Clear OTP once validated
+  delete activeOtps[sanitizedEmail];
 
   try {
     // Check if user already exists
@@ -104,17 +128,26 @@ router.post('/signup', async (req, res) => {
   }
 });
 
-// SEND OTP (Generates a random 6-digit OTP and sends it via Gmail SMTP to the user's inbox)
+// SEND OTP (Generates a random 6-digit OTP and sends it via Resend API to the user's inbox)
 router.post('/send-otp', async (req, res) => {
-  const { email } = req.body;
+  const { email, type } = req.body;
   if (!email) {
     return res.status(400).json({ message: 'Email address is required' });
   }
+
+  const sanitizedEmail = email.trim().toLowerCase();
   
   try {
-    const checkUser = await db.query('SELECT * FROM users WHERE email = $1', [email]);
-    if (checkUser.rows.length === 0) {
-      return res.status(404).json({ message: 'Email address not found. Please Sign Up first.' });
+    const checkUser = await db.query('SELECT * FROM users WHERE email = $1', [sanitizedEmail]);
+    
+    if (type === 'signup') {
+      if (checkUser.rows.length > 0) {
+        return res.status(400).json({ message: 'Email already registered. Please Sign In.' });
+      }
+    } else {
+      if (checkUser.rows.length === 0) {
+        return res.status(404).json({ message: 'Email address not found. Please Sign Up first.' });
+      }
     }
     
     // Generate a random 6-digit OTP code

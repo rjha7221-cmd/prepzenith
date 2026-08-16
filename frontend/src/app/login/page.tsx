@@ -32,6 +32,9 @@ export default function LoginPage() {
   // OTP process states
   const [otpSentMessage, setOtpSentMessage] = useState('');
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [signupOtp, setSignupOtp] = useState('');
+  const [signupOtpSent, setSignupOtpSent] = useState(false);
+  const [sendingSignupOtp, setSendingSignupOtp] = useState(false);
 
   // Forgot password form inputs
   const [forgotEmail, setForgotEmail] = useState('');
@@ -79,7 +82,6 @@ export default function LoginPage() {
     } catch (err: any) {
       console.error(err);
       setErrorMsg(err.message || 'Social authentication failed');
-      setSocialModalOpen(false);
     } finally {
       setSocialSubmitting(false);
     }
@@ -106,6 +108,8 @@ export default function LoginPage() {
     setPassword('');
     setFullName('');
     setOtp('');
+    setSignupOtp('');
+    setSignupOtpSent(false);
   };
 
   const handleSendOtp = async () => {
@@ -124,6 +128,26 @@ export default function LoginPage() {
       setErrorMsg(e.message || 'Failed to send OTP. Make sure your account exists.');
     } finally {
       setSendingOtp(false);
+    }
+  };
+
+  const handleSendSignupOtp = async () => {
+    if (!email) {
+      setErrorMsg('Please enter your email address to receive verification code.');
+      return;
+    }
+    setErrorMsg('');
+    setSendingSignupOtp(true);
+    setOtpSentMessage('');
+    
+    try {
+      const msg = await sendOtp(email, 'signup');
+      setOtpSentMessage(msg);
+      setSignupOtpSent(true);
+    } catch (e: any) {
+      setErrorMsg(e.message || 'Failed to send verification OTP.');
+    } finally {
+      setSendingSignupOtp(false);
     }
   };
 
@@ -146,10 +170,10 @@ export default function LoginPage() {
           await loginWithOtp(email, otp);
         }
       } else {
-        if (!email || !password || !fullName) {
-          throw new Error('All fields are required for registration');
+        if (!email || !password || !fullName || !signupOtp) {
+          throw new Error('All fields including email verification OTP are required');
         }
-        await signup(email, password, fullName);
+        await signup(email, password, fullName, signupOtp);
       }
     } catch (err: any) {
       console.error(err);
@@ -493,20 +517,47 @@ export default function LoginPage() {
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-1.5 text-left">
-                      <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Password</label>
-                      <div className="relative">
-                        <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
-                        <input
-                          type="password"
-                          placeholder="••••••••"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          className="w-full pl-11 pr-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500 text-slate-100 text-sm transition-all"
-                          required
-                          minLength={6}
-                        />
+                    <div className="space-y-4">
+                      <div className="space-y-1.5 text-left">
+                        <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Password</label>
+                        <div className="relative">
+                          <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500" />
+                          <input
+                            type="password"
+                            placeholder="••••••••"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            className="w-full pl-11 pr-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500 text-slate-100 text-sm transition-all"
+                            required
+                            minLength={6}
+                          />
+                        </div>
                       </div>
+
+                      {activeTab === 'signup' && (
+                        <div className="space-y-2 text-left">
+                          <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Email Verification Code</label>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              placeholder="Enter 6-Digit OTP"
+                              value={signupOtp}
+                              onChange={(e) => setSignupOtp(e.target.value)}
+                              className="flex-1 px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500 text-slate-100 text-sm tracking-widest font-mono"
+                              required
+                              disabled={submitting}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleSendSignupOtp}
+                              disabled={sendingSignupOtp || !email}
+                              className="px-4 py-2 bg-slate-950 border border-slate-800 hover:bg-slate-900 rounded-xl text-xs font-bold text-slate-350 cursor-pointer disabled:opacity-50"
+                            >
+                              {sendingSignupOtp ? 'Sending...' : (signupOtpSent ? 'Resend' : 'Send Code')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
