@@ -4,8 +4,18 @@ import { authenticateToken } from '../middleware/auth.js';
 
 const router = express.Router();
 
+// Enforce admin permission for all endpoints
+router.use(authenticateToken);
+router.use((req, res, next) => {
+  if (req.user && req.user.role === 'admin') {
+    next();
+  } else {
+    return res.status(403).json({ message: 'Access denied: Admin role required' });
+  }
+});
+
 // GET ALL ADMIN METRICS & DATABASES
-router.get('/stats', authenticateToken, async (req, res) => {
+router.get('/stats', async (req, res) => {
   try {
     let users = [];
     let interviews = [];

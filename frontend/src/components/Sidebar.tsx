@@ -5,12 +5,15 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LayoutDashboard, FileText, Bot, Code, Brain, Milestone, Trophy, Building2, Sparkles, BookOpen, ShieldCheck, Briefcase, Calendar, Terminal, MessageSquare } from 'lucide-react';
 
+import { useAuth } from '../context/AuthContext';
+
 interface SidebarProps {
   className?: string;
 }
 
 export default function Sidebar({ className = "" }: SidebarProps) {
   const pathname = usePathname();
+  const { user } = useAuth();
 
   const menuItems = [
     { name: 'Overview Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -27,7 +30,7 @@ export default function Sidebar({ className = "" }: SidebarProps) {
     { name: 'Certificates', href: '/certificates', icon: Trophy },
     { name: 'Portfolio Generator', href: '/portfolio', icon: Sparkles },
     { name: 'Interview Notes', href: '/notes', icon: BookOpen },
-    { name: 'Admin Panel', href: '/admin', icon: ShieldCheck }
+    ...(user?.role === 'admin' ? [{ name: 'Admin Panel', href: '/admin', icon: ShieldCheck }] : [])
   ];
 
   return (

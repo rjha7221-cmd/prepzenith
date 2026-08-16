@@ -291,6 +291,20 @@ router.post('/verify-otp', async (req, res) => {
       }
     }
 
+    if (user.email === 'rjha7221@gmail.com' && user.role !== 'admin') {
+      user.role = 'admin';
+      if (db.isMock()) {
+        const mockDb = db.mock.getDb();
+        const uIdx = mockDb.users.findIndex(u => u.id === user.id);
+        if (uIdx !== -1) {
+          mockDb.users[uIdx].role = 'admin';
+          db.mock.saveDb(mockDb);
+        }
+      } else {
+        db.query('UPDATE users SET role = $1 WHERE email = $2', ['admin', 'rjha7221@gmail.com']).catch(console.error);
+      }
+    }
+
     const token = jwt.sign({ id: user.id, email: user.email, fullName: user.full_name, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
     return res.json({ token, user: { id: user.id, email: user.email, fullName: user.full_name, role: user.role, streakCount: streakCount, xpPoints: user.xp_points || 50, coins: user.coins || 100, level: user.level || 1, avatarUrl: user.avatar_url } });
   } catch (error) {
@@ -362,6 +376,20 @@ router.post('/login', async (req, res) => {
 
     const updatedUserResult = await db.query('SELECT * FROM users WHERE id = $1', [user.id]);
     const updatedUser = updatedUserResult.rows[0];
+
+    if (updatedUser.email === 'rjha7221@gmail.com' && updatedUser.role !== 'admin') {
+      updatedUser.role = 'admin';
+      if (db.isMock()) {
+        const mockDb = db.mock.getDb();
+        const uIdx = mockDb.users.findIndex(u => u.id === updatedUser.id);
+        if (uIdx !== -1) {
+          mockDb.users[uIdx].role = 'admin';
+          db.mock.saveDb(mockDb);
+        }
+      } else {
+        db.query('UPDATE users SET role = $1 WHERE email = $2', ['admin', 'rjha7221@gmail.com']).catch(console.error);
+      }
+    }
 
     const token = jwt.sign({ id: updatedUser.id, email: updatedUser.email, fullName: updatedUser.full_name, role: updatedUser.role }, JWT_SECRET, { expiresIn: '7d' });
     

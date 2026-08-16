@@ -259,6 +259,19 @@ router.post('/analyze', authenticateToken, upload.single('resume'), async (req, 
   }
 });
 
+const parseResumeRow = (row) => {
+  if (!row) return null;
+  return {
+    ...row,
+    suggestions: typeof row.suggestions === 'string' ? JSON.parse(row.suggestions) : (row.suggestions || []),
+    education: typeof row.education === 'string' ? JSON.parse(row.education) : (row.education || []),
+    experience: typeof row.experience === 'string' ? JSON.parse(row.experience) : (row.experience || []),
+    projects: typeof row.projects === 'string' ? JSON.parse(row.projects) : (row.projects || []),
+    keywords_missing: typeof row.keywords_missing === 'string' ? JSON.parse(row.keywords_missing) : (row.keywords_missing || []),
+    skills_detected: typeof row.skills_detected === 'string' ? JSON.parse(row.skills_detected) : (row.skills_detected || [])
+  };
+};
+
 // GET RECENT RESUME ANALYSIS
 router.get('/latest', authenticateToken, async (req, res) => {
   try {
@@ -279,7 +292,7 @@ router.get('/latest', authenticateToken, async (req, res) => {
       if (result.rows.length === 0) {
         return res.json(null);
       }
-      res.json(result.rows[0]);
+      res.json(parseResumeRow(result.rows[0]));
     }
   } catch (error) {
     console.error(error);
@@ -309,7 +322,7 @@ router.post('/tailor', authenticateToken, async (req, res) => {
         [req.user.id]
       );
       if (result.rows.length > 0) {
-        latestResume = result.rows[0];
+        latestResume = parseResumeRow(result.rows[0]);
       }
     }
 

@@ -176,8 +176,10 @@ router.post('/message', authenticateToken, async (req, res) => {
           }
         } else {
           // Technical
-          const projects = session.projects;
-          const projectTitle = projects.length > 0 ? (projects[0].title || projects[0].name) : "your main project";
+          const projects = session.projects || [];
+          const projectTitle = (Array.isArray(projects) && projects.length > 0) 
+            ? (projects[0].title || projects[0].name || "your main project") 
+            : "your main project";
           
           if (turnCount === 1) {
             nextQuestion = `${feedback}Let's discuss your project: ${projectTitle}. What were the main technical challenges you faced, and how did you resolve them?`;

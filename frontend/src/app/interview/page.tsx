@@ -106,6 +106,7 @@ export default function InterviewPage() {
   const [smileVal, setSmileVal] = useState(78);
   const [proctorWarnings, setProctorWarnings] = useState(0);
   const [showWarningModal, setShowWarningModal] = useState(false);
+  const [proctorWarningReason, setProctorWarningReason] = useState('Switching tabs, closing windows, or leaving the screen is strictly prohibited. Your actions are being logged.');
   const [isDisqualified, setIsDisqualified] = useState(false);
   
   // Video Recording states
@@ -339,6 +340,8 @@ export default function InterviewPage() {
         setIsRecording(false);
       }
 
+      setProctorWarningReason('Switching tabs, closing windows, or leaving the screen is strictly prohibited. Your actions are being logged.');
+
       setProctorWarnings(prev => {
         const newWarnings = prev + 1;
         if (newWarnings >= 3) {
@@ -377,6 +380,43 @@ export default function InterviewPage() {
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
     };
   }, [inProgress, isDisqualified, isRecording]);
+
+  // Proctoring: check camera stream active status during exam
+  useEffect(() => {
+    if (!inProgress || isDisqualified) return;
+
+    const interval = setInterval(() => {
+      let isCameraDead = !cameraActive;
+      if (cameraStream) {
+        const track = cameraStream.getVideoTracks()[0];
+        if (!track || !track.enabled || track.readyState === 'ended') {
+          isCameraDead = true;
+        }
+      }
+
+      if (isCameraDead) {
+        // Pause recording if speaking
+        if (isRecording && recognitionRef.current) {
+          recognitionRef.current.stop();
+          setIsRecording(false);
+        }
+
+        setProctorWarningReason('Webcam or face feed is not detected. Please ensure your camera is enabled and your face remains fully visible.');
+        setProctorWarnings(prev => {
+          const newWarnings = prev + 1;
+          if (newWarnings >= 3) {
+            setIsDisqualified(true);
+            return 3;
+          } else {
+            setShowWarningModal(true);
+            return newWarnings;
+          }
+        });
+      }
+    }, 5000); // Check every 5 seconds
+
+    return () => clearInterval(interval);
+  }, [inProgress, cameraActive, cameraStream, isRecording, isDisqualified]);
 
   // Disqualification auto-fail submitter
   useEffect(() => {
@@ -1195,7 +1235,7 @@ export default function InterviewPage() {
                 </div>
                 <h3 className="text-sm font-black text-slate-100 uppercase tracking-tight">PROCTORING WARNING</h3>
                 <p className="text-[11px] text-slate-400 leading-normal">
-                  Switching tabs, closing windows, or leaving the screen is strictly prohibited. Your actions are being logged.
+                  {proctorWarningReason}
                 </p>
                 <div className="text-[10px] font-extrabold text-red-400 bg-red-500/10 border border-red-500/20 py-1 px-3 rounded-lg inline-block uppercase tracking-wider">
                   Warning {proctorWarnings} of 3
