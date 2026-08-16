@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
 import dns from 'dns';
+import axios from 'axios';
 import db from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
 import multer from 'multer';
@@ -124,12 +125,11 @@ router.post('/send-otp', async (req, res) => {
       expiresAt: Date.now() + 5 * 60 * 1000
     };
 
-    // Custom lookup function to strictly resolve to IPv4 addresses to bypass Render outbound IPv6 blocks
+    // Configure dynamic SMTP transporter (as local/backup fallback)
     const dnsLookup = (hostname, options, callback) => {
       dns.lookup(hostname, { ...options, family: 4 }, callback);
     };
 
-    // Configure Nodemailer SMTP transporter with 5-second timeouts and IPv4 forcing
     const transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
       port: parseInt(process.env.SMTP_PORT || '465'),
@@ -145,13 +145,13 @@ router.post('/send-otp', async (req, res) => {
     });
 
     const mailOptions = {
-      from: `"PLACEMINT Student Hub" <${process.env.SMTP_USER || 'rjha7221@gmail.com'}>`,
+      from: `"PrepZenith Student Hub" <${process.env.SMTP_USER || 'rjha7221@gmail.com'}>`,
       to: email,
-      subject: 'Your PLACEMINT Verification Code',
-      text: `Hello,\n\nYour 6-digit verification code is: ${otpCode}\n\nThis code will expire in 5 minutes. Please do not share this OTP with anyone.\n\nBest regards,\nPLACEMINT Team`,
+      subject: 'Your PrepZenith Verification Code',
+      text: `Hello,\n\nYour 6-digit verification code is: ${otpCode}\n\nThis code will expire in 5 minutes. Please do not share this OTP with anyone.\n\nBest regards,\nPrepZenith Team`,
       html: `
         <div style="font-family: sans-serif; padding: 20px; background-color: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; max-width: 500px; margin: auto;">
-          <h2 style="color: #4f46e5; text-align: center; text-transform: uppercase;">PLACEMINT</h2>
+          <h2 style="color: #4f46e5; text-align: center; text-transform: uppercase;">PrepZenith</h2>
           <hr style="border: 0; border-top: 1px solid #e2e8f0;" />
           <p style="font-size: 14px; color: #334155;">Hello,</p>
           <p style="font-size: 14px; color: #334155;">Your 6-digit placement portal verification code is:</p>
@@ -163,18 +163,43 @@ router.post('/send-otp', async (req, res) => {
       `
     };
 
-    // Attempt to send real email
+    // Attempt to send via Resend API (First Choice for Cloud Production)
     try {
-      if (!process.env.SMTP_PASS || process.env.SMTP_PASS === 'your_gmail_app_password') {
-        throw new Error('SMTP_PASS is not configured in backend/.env');
+      const resendApiKey = process.env.RESEND_API_KEY;
+      if (!resendApiKey) {
+        throw new Error('RESEND_API_KEY is not set');
       }
-      await transporter.sendMail(mailOptions);
-      return res.json({ message: `A real verification OTP has been sent to ${email} successfully!` });
-    } catch (mailError) {
-      console.warn("SMTP Mail transport failed, returning simulated OTP:", mailError.message);
-      return res.json({ 
-        message: `[SIMULATED] Verification OTP is ${otpCode}. (Real email failed: configure SMTP_PASS in backend/.env for real emails. Error: ${mailError.message})` 
+
+      await axios.post('https://api.resend.com/emails', {
+        from: 'onboarding@resend.dev',
+        to: email,
+        subject: 'Your PrepZenith Verification Code',
+        html: mailOptions.html
+      }, {
+        headers: {
+          'Authorization': `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json'
+        },
+        timeout: 5000
       });
+
+      return res.json({ message: `A real verification OTP has been sent to ${email} successfully via Resend!` });
+    } catch (resendError) {
+      console.warn("Resend API failed, trying SMTP local backup... Error:", resendError.message);
+      
+      // Fallback: SMTP (Second Choice)
+      try {
+        if (!process.env.SMTP_PASS || process.env.SMTP_PASS === 'your_gmail_app_password') {
+          throw new Error('SMTP_PASS is not configured');
+        }
+        await transporter.sendMail(mailOptions);
+        return res.json({ message: `A real verification OTP has been sent to ${email} successfully via SMTP!` });
+      } catch (smtpError) {
+        console.warn("SMTP backup failed, returning simulated OTP:", smtpError.message);
+        return res.json({ 
+          message: `[SIMULATED] Verification OTP is ${otpCode}. (Real email failed: configure RESEND_API_KEY or SMTP_PASS on Render. Error: ${smtpError.message})` 
+        });
+      }
     }
   } catch (e) {
     console.error(e);
