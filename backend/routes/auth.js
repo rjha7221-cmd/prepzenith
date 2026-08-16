@@ -132,8 +132,8 @@ router.post('/send-otp', async (req, res) => {
     // Configure Nodemailer SMTP transporter with 5-second timeouts and IPv4 forcing
     const transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
-      port: parseInt(process.env.SMTP_PORT || '587'),
-      secure: process.env.SMTP_PORT === '465',
+      port: parseInt(process.env.SMTP_PORT || '465'),
+      secure: (process.env.SMTP_PORT || '465') === '465',
       auth: {
         user: process.env.SMTP_USER || 'rjha7221@gmail.com',
         pass: process.env.SMTP_PASS || ''
