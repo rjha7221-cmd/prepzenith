@@ -329,19 +329,19 @@ export default function AdminPage() {
                         </div>
                       </motion.div>
 
-                      {/* Daily Interviews */}
+                      {/* Total Interviews */}
                       <motion.div 
                         whileHover={{ scale: 1.02, y: -2 }}
                         className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 space-y-3 shadow-xl transition-all cursor-default"
                       >
                         <div className="flex justify-between items-center text-slate-500">
-                          <span className="text-[10px] font-bold uppercase tracking-wider">Daily Interviews</span>
+                          <span className="text-[10px] font-bold uppercase tracking-wider">Total Interviews</span>
                           <Activity className="h-4.5 w-4.5 text-cyan-400" />
                         </div>
                         <div className="space-y-1">
-                          <div className="text-2xl font-black text-slate-100">{stats.dailyInterviews} rounds</div>
+                          <div className="text-2xl font-black text-slate-100">{stats.dailyInterviews} Rounds</div>
                           <div className="text-[9px] text-cyan-400 font-bold uppercase tracking-wider flex items-center gap-1">
-                            <span>98% completion rate</span>
+                            <span>All-Time Completed Mock Sessions</span>
                           </div>
                         </div>
                       </motion.div>
