@@ -312,19 +312,19 @@ export default function AdminPage() {
                     {/* Analytics metrics grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                       
-                      {/* Active Users */}
+                      {/* Accounts Created */}
                       <motion.div 
                         whileHover={{ scale: 1.02, y: -2 }}
                         className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 space-y-3 shadow-xl transition-all cursor-default"
                       >
                         <div className="flex justify-between items-center text-slate-500">
-                          <span className="text-[10px] font-bold uppercase tracking-wider">Active Users</span>
+                          <span className="text-[10px] font-bold uppercase tracking-wider">Accounts Created</span>
                           <Users className="h-4.5 w-4.5 text-indigo-400" />
                         </div>
                         <div className="space-y-1">
-                          <div className="text-2xl font-black text-slate-100">{stats.activeUsers}</div>
+                          <div className="text-2xl font-black text-slate-100">{stats.activeUsers} Users</div>
                           <div className="text-[9px] text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1">
-                            <span>↑ Live connection</span>
+                            <span>Total Registered Accounts</span>
                           </div>
                         </div>
                       </motion.div>
