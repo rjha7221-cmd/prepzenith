@@ -405,18 +405,7 @@ export default function LoginPage() {
                   </div>
                 )}
 
-                {activeTab === 'login' && (
-                  <div className="bg-slate-950/65 border border-slate-800/80 p-3.5 rounded-2xl flex items-start gap-2.5 text-left mb-4 shadow-inner">
-                    <Bot className="h-4.5 w-4.5 text-indigo-400 shrink-0 mt-0.5" />
-                    <div className="space-y-0.5">
-                      <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest block">Quick Demo Account</span>
-                      <p className="text-[10px] text-slate-500 font-semibold leading-relaxed">
-                        Email: <span className="text-blue-400 font-bold select-all">rjha7221@gmail.com</span><br />
-                        Password: <span className="text-blue-400 font-bold select-all">password123</span>
-                      </p>
-                    </div>
-                  </div>
-                )}
+
 
                 <form onSubmit={onSubmit} className="space-y-4">
                   {activeTab === 'signup' && (
