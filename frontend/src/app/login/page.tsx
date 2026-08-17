@@ -50,26 +50,39 @@ export default function LoginPage() {
   // Load Google Sign-In script
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = () => {
-        if ((window as any).google) {
-          (window as any).google.accounts.id.initialize({
-            client_id: "878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com",
-            callback: handleGoogleCredentialResponse
-          });
-          
-          (window as any).google.accounts.id.renderButton(
-            document.getElementById("googleSignInBtn"),
-            { theme: "outline", size: "large", width: 320, shape: "pill" }
-          );
+      const initializeGoogle = () => {
+        const btnElement = document.getElementById("googleSignInBtn");
+        if ((window as any).google && btnElement) {
+          try {
+            (window as any).google.accounts.id.initialize({
+              client_id: "878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com",
+              callback: handleGoogleCredentialResponse
+            });
+            
+            (window as any).google.accounts.id.renderButton(
+              btnElement,
+              { theme: "outline", size: "large", width: 320, shape: "pill" }
+            );
+          } catch (e) {
+            console.error("Google script render button error:", e);
+          }
         }
       };
-      document.body.appendChild(script);
+
+      if ((window as any).google) {
+        // Script already loaded, wait a tick for React DOM to render the container div and mount it
+        const t = setTimeout(initializeGoogle, 150);
+        return () => clearTimeout(t);
+      } else {
+        const script = document.createElement('script');
+        script.src = 'https://accounts.google.com/gsi/client';
+        script.async = true;
+        script.defer = true;
+        script.onload = initializeGoogle;
+        document.body.appendChild(script);
+      }
     }
-  }, [activeTab]);
+  }, [activeTab, loginMethod]);
 
   const handleGoogleCredentialResponse = async (response: any) => {
     setSubmitting(true);
