@@ -26,6 +26,7 @@ interface AuthContextType {
   logout: () => void;
   refreshProfile: () => Promise<void>;
   loginWithSocial: (email: string, fullName: string, provider: string) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   isProfileOpen: boolean;
   setIsProfileOpen: (open: boolean) => void;
 }
@@ -130,6 +131,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const loginWithGoogle = async (idToken: string) => {
+    setLoading(true);
+    try {
+      const response = await api.post('/auth/google-login', { idToken });
+      const { token, user: userData } = response.data;
+      localStorage.setItem('token', token);
+      setUser(userData);
+      setLoading(false);
+      
+      const onboarded = localStorage.getItem('interviewai_onboarded');
+      if (onboarded === 'true') {
+        router.push('/dashboard');
+      } else {
+        router.push('/onboarding');
+      }
+    } catch (error: any) {
+      setLoading(false);
+      throw new Error(error.response?.data?.message || 'Google login failed');
+    }
+  };
+
   const logout = () => {
     localStorage.removeItem('token');
     setUser(null);
@@ -147,7 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, sendOtp, loginWithOtp, logout, refreshProfile, loginWithSocial, isProfileOpen, setIsProfileOpen }}>
+    <AuthContext.Provider value={{ user, loading, login, signup, sendOtp, loginWithOtp, logout, refreshProfile, loginWithSocial, loginWithGoogle, isProfileOpen, setIsProfileOpen }}>
       {children}
     </AuthContext.Provider>
   );

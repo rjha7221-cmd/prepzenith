@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import dns from 'dns';
 import axios from 'axios';
 import https from 'https';
+import { OAuth2Client } from 'google-auth-library';
 import db from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
 import multer from 'multer';
@@ -374,8 +375,12 @@ router.post('/login', async (req, res) => {
       );
     }
 
-    const updatedUserResult = await db.query('SELECT * FROM users WHERE id = $1', [user.id]);
-    const updatedUser = updatedUserResult.rows[0];
+    const updatedUser = {
+      ...user,
+      streak_count: streakCount,
+      last_active_date: todayStr,
+      xp_points: (user.xp_points || 0) + 10
+    };
 
     if (updatedUser.email === 'rjha7221@gmail.com' && updatedUser.role !== 'admin') {
       updatedUser.role = 'admin';
@@ -587,15 +592,24 @@ router.post('/add-rewards', authenticateToken, async (req, res) => {
   }
 });
 
-// SOCIAL LOGIN (Google, GitHub, LinkedIn)
-router.post('/social-login', async (req, res) => {
-  const { email, fullName, provider } = req.body;
+const googleClient = new OAuth2Client('878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com');
 
-  if (!email || !fullName) {
-    return res.status(400).json({ message: 'Email and full name are required' });
+// GOOGLE SECURE LOGIN
+router.post('/google-login', async (req, res) => {
+  const { idToken } = req.body;
+  if (!idToken) {
+    return res.status(400).json({ message: 'Google ID Token is required' });
   }
 
   try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: '878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com',
+    });
+    const payload = ticket.getPayload();
+    const email = payload.email;
+    const fullName = payload.name;
+
     let user;
     const checkUser = await db.query('SELECT * FROM users WHERE email = $1', [email]);
     
@@ -614,7 +628,7 @@ router.post('/social-login', async (req, res) => {
           email,
           password_hash: passwordHash,
           full_name: fullName,
-          role: 'student',
+          role: email === 'rjha7221@gmail.com' ? 'admin' : 'student',
           streak_count: 1,
           last_active_date: new Date().toISOString().split('T')[0],
           xp_points: 50,
@@ -627,15 +641,28 @@ router.post('/social-login', async (req, res) => {
         user = newUser;
       } else {
         const result = await db.query(
-          'INSERT INTO users (id, email, password_hash, full_name, streak_count, last_active_date, xp_points, coins, level) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *',
-          [userId, email, passwordHash, fullName, 1, new Date(), 50, 100, 1]
+          'INSERT INTO users (id, email, password_hash, full_name, streak_count, last_active_date, xp_points, coins, level, role) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *',
+          [userId, email, passwordHash, fullName, 1, new Date(), 50, 100, 1, email === 'rjha7221@gmail.com' ? 'admin' : 'student']
         );
         user = result.rows[0];
       }
     }
 
+    // Auto upgrade role to admin if rjha7221@gmail.com
+    if (user.email === 'rjha7221@gmail.com' && user.role !== 'admin') {
+      user.role = 'admin';
+      if (db.isMock()) {
+        const mockDb = db.mock.getDb();
+        const dbUser = mockDb.users.find(u => u.email === 'rjha7221@gmail.com');
+        if (dbUser) dbUser.role = 'admin';
+        db.mock.saveDb(mockDb);
+      } else {
+        await db.query('UPDATE users SET role = $1 WHERE email = $2', ['admin', 'rjha7221@gmail.com']);
+      }
+    }
+
     const token = jwt.sign(
-      { id: user.id || user.id, email: user.email, fullName: user.full_name || user.fullName, role: user.role },
+      { id: user.id, email: user.email, fullName: user.full_name, role: user.role },
       JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -645,7 +672,7 @@ router.post('/social-login', async (req, res) => {
       user: {
         id: user.id,
         email: user.email,
-        fullName: user.full_name || user.fullName || fullName,
+        fullName: user.full_name,
         role: user.role,
         streakCount: user.streak_count || 1,
         xpPoints: user.xp_points || 50,
@@ -655,8 +682,8 @@ router.post('/social-login', async (req, res) => {
       }
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Internal Server Error during social login' });
+    console.error("Google verify token error:", error);
+    res.status(400).json({ message: 'Invalid Google signature or token expired' });
   }
 });
 

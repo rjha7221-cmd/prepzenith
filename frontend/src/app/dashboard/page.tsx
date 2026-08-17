@@ -75,6 +75,100 @@ export default function DashboardPage() {
   const [claimingRewards, setClaimingRewards] = useState(false);
   const { refreshProfile } = useAuth();
 
+  // Daily Quiz States
+  const [selectedQuizOption, setSelectedQuizOption] = useState<string | null>(null);
+  const [quizAnswered, setQuizAnswered] = useState(false);
+  const [quizIsCorrect, setQuizIsCorrect] = useState(false);
+  const [quizStreak, setQuizStreak] = useState(0);
+
+  // Load today's quiz status & streak
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const savedQuiz = localStorage.getItem(`daily_quiz_answered_${todayStr}`);
+      if (savedQuiz) {
+        const parsed = JSON.parse(savedQuiz);
+        setSelectedQuizOption(parsed.selectedOption);
+        setQuizAnswered(true);
+        setQuizIsCorrect(parsed.isCorrect);
+      }
+
+      const savedStreak = parseInt(localStorage.getItem('daily_quiz_streak') || '0', 10);
+      setQuizStreak(savedStreak);
+    }
+  }, []);
+
+  // Web Audio Synthesizer for correct/incorrect answers sound effects
+  const playSoundEffect = (type: 'success' | 'failure') => {
+    if (typeof window === 'undefined') return;
+    try {
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContextClass) return;
+      const ctx = new AudioContextClass();
+      
+      if (type === 'success') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+        osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.35);
+      } else {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(145, ctx.currentTime);
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.4);
+      }
+    } catch (e) {
+      console.warn("AudioContext playback blocked:", e);
+    }
+  };
+
+  const handleAnswerQuiz = async (optionKey: string, correctKey: string) => {
+    if (quizAnswered) return;
+    
+    const isCorrect = optionKey === correctKey;
+    setSelectedQuizOption(optionKey);
+    setQuizAnswered(true);
+    setQuizIsCorrect(isCorrect);
+    
+    const todayStr = new Date().toISOString().split('T')[0];
+    localStorage.setItem(`daily_quiz_answered_${todayStr}`, JSON.stringify({
+      selectedOption: optionKey,
+      isCorrect
+    }));
+    
+    if (isCorrect) {
+      playSoundEffect('success');
+      const newStreak = quizStreak + 1;
+      setQuizStreak(newStreak);
+      localStorage.setItem('daily_quiz_streak', newStreak.toString());
+      
+      try {
+        const response = await api.post('/auth/add-rewards', { xp: 30, coins: 15 });
+        alert(`🎉 Correct Answer!\nAwarded: +30 XP & +15 Coins!\nStreak: ${newStreak} Days 🔥`);
+        await refreshProfile();
+      } catch (err) {
+        console.error("Error claiming quiz rewards:", err);
+      }
+    } else {
+      playSoundEffect('failure');
+      setQuizStreak(0);
+      localStorage.setItem('daily_quiz_streak', '0');
+    }
+  };
+
   // Load language settings from localStorage & sync changes
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -689,6 +783,212 @@ Verify at: https://prepzenith.com/verify
               </Link>
             </motion.div>
           </div>
+
+          {/* Daily MCQ Quiz Challenge (Naukri-Style Animations & Sounds) */}
+          {(() => {
+            const dailyQuizzes = [
+              {
+                day: 0,
+                question: lang === 'HI' ? "कौन सा डेटा स्ट्रक्चर LIFO (लास्ट इन फर्स्ट आउट) पद्धति का उपयोग करता है?" : lang === 'ES' ? "¿Qué estructura de datos utiliza la metodología LIFO (Last In First Out)?" : "Which data structure uses LIFO (Last In First Out) methodology?",
+                options: {
+                  A: lang === 'HI' ? "कतार (Queue)" : lang === 'ES' ? "Cola" : "Queue",
+                  B: lang === 'HI' ? "स्टैक (Stack)" : lang === 'ES' ? "Pila" : "Stack",
+                  C: lang === 'HI' ? "लिंक्ड लिस्ट" : lang === 'ES' ? "Lista Enlazada" : "Linked List",
+                  D: lang === 'HI' ? "बाइनरी ट्री" : lang === 'ES' ? "Árbol Binario" : "Binary Tree"
+                },
+                correct: "B",
+                explanation: lang === 'HI' ? "स्टैक लास्ट इन फर्स्ट आउट (LIFO) क्रम का उपयोग करता है, जहां डाला गया अंतिम तत्व सबसे पहले हटाया जाता है।" : lang === 'ES' ? "Una pila utiliza el orden LIFO (Last In First Out), donde el último elemento insertado es el primero en ser de-colado." : "A Stack uses Last In First Out (LIFO) order, where the last element inserted is the first one removed."
+              },
+              {
+                day: 1,
+                question: lang === 'HI' ? "एक संतुलित बाइनरी सर्च ट्री (BST) में खोजने की समय जटिलता क्या है?" : lang === 'ES' ? "¿Cuál es la complejidad temporal de la búsqueda en un árbol de búsqueda binario (BST) equilibrado?" : "What is the time complexity of searching in a balanced Binary Search Tree (BST)?",
+                options: {
+                  A: "O(1)",
+                  B: "O(N)",
+                  C: "O(log N)",
+                  D: "O(N log N)"
+                },
+                correct: "C",
+                explanation: lang === 'HI' ? "संतुलित बाइनरी सर्च ट्री में खोजने में O(log N) समय लगता है क्योंकि प्रत्येक तुलना जाँच करने के लिए शेष आधे नोड्स को समाप्त कर देती है।" : lang === 'ES' ? "La búsqueda en un árbol de búsqueda binario equilibrado toma O(log N) de tiempo porque cada comparación elimina la mitad de los nodos restantes para verificar." : "Searching in a balanced Binary Search Tree takes O(log N) time because each comparison eliminates half of the remaining nodes to check."
+              },
+              {
+                day: 2,
+                question: lang === 'HI' ? "SQL में, GROUP BY क्लॉज द्वारा लौटाए गए समूहों को फ़िल्टर करने के लिए किस क्लॉज का उपयोग किया जाता है?" : lang === 'ES' ? "En SQL, ¿qué cláusula se utiliza para filtrar los grupos devueltos por la cláusula GROUP BY?" : "In SQL, which clause is used to filter groups returned by the GROUP BY clause?",
+                options: {
+                  A: "WHERE",
+                  B: "HAVING",
+                  C: "ORDER BY",
+                  D: "SELECT"
+                },
+                correct: "B",
+                explanation: lang === 'HI' ? "HAVING क्लॉज को SQL में जोड़ा गया था क्योंकि WHERE कीवर्ड का उपयोग एग्रीगेट फ़ंक्शंस के साथ नहीं किया जा सकता है।" : lang === 'ES' ? "La cláusula HAVING se agregó a SQL porque la palabra clave WHERE no se puede usar con funciones agregadas." : "The HAVING clause was added to SQL because the WHERE keyword cannot be used with aggregate functions."
+              },
+              {
+                day: 3,
+                question: lang === 'HI' ? "निम्नलिखित में से कौन सा ऑब्जेक्ट-ओरिएंटेड प्रोग्रामिंग (OOP) का मूल सिद्धांत नहीं है?" : lang === 'ES' ? "¿Cuál de los siguientes NO es un principio fundamental de la programación orientada a objetos (POO)?" : "Which of the following is NOT a fundamental principle of Object-Oriented Programming (OOP)?",
+                options: {
+                  A: lang === 'HI' ? "एन्कैप्सुलेशन" : lang === 'ES' ? "Encapsulamiento" : "Encapsulation",
+                  B: lang === 'HI' ? "संकलन (Compilation)" : lang === 'ES' ? "Compilación" : "Compilation",
+                  C: lang === 'HI' ? "इनहेरिटेंस" : lang === 'ES' ? "Herencia" : "Inheritance",
+                  D: lang === 'HI' ? "पॉलीमॉर्फिज्म" : lang === 'ES' ? "Polimorfismo" : "Polymorphism"
+                },
+                correct: "B",
+                explanation: lang === 'HI' ? "OOP के चार स्तंभ एब्स्ट्रैक्शन, एन्कैप्सुलेशन, इनहेरिटेंस और पॉलीमॉर्फिज्म हैं। कंपाइलेशन एक बिल्ड प्रोसेस है।" : lang === 'ES' ? "Los cuatro pilares de POO son Abstracción, Encapsulamiento, Herencia y Polimorfismo. La compilación es un proceso de construcción." : "The four pillars of OOP are Abstraction, Encapsulation, Inheritance, and Polymorphism. Compilation is a build process."
+              },
+              {
+                day: 4,
+                question: lang === 'HI' ? "मानक HTTP और HTTPS कनेक्शन के बीच प्राथमिक अंतर क्या है?" : lang === 'ES' ? "¿Cuál es la diferencia principal entre las conexiones HTTP y HTTPS estándar?" : "What is the primary difference between standard HTTP and HTTPS connections?",
+                options: {
+                  A: lang === 'HI' ? "HTTPS सुरक्षित डेटा ट्रांसफर के लिए SSL/TLS एन्क्रिप्शन का उपयोग करता है" : lang === 'ES' ? "HTTPS utiliza cifrado SSL/TLS para una transferencia segura de datos" : "HTTPS uses SSL/TLS encryption for secure data transfer",
+                  B: lang === 'HI' ? "HTTPS HTTP से तेज़ है" : lang === 'ES' ? "HTTPS es más rápido que HTTP" : "HTTPS is faster than HTTP",
+                  C: lang === 'HI' ? "HTTPS TCP/IP पोर्ट का उपयोग नहीं करता है" : lang === 'ES' ? "HTTPS no utiliza puertos TCP/IP" : "HTTPS does not use TCP/IP ports",
+                  D: lang === 'HI' ? "HTTP अवांछित है और आधुनिक वेब ब्राउज़र पर लोड नहीं किया जा सकता है" : lang === 'ES' ? "HTTP está obsoleto y no se puede cargar en navegadores web modernos" : "HTTP is deprecated and cannot be loaded on modern web browsers"
+                },
+                correct: "A",
+                explanation: lang === 'HI' ? "HTTPS SSL/TLS का उपयोग करके संचार चैनल को एन्क्रिप्ट करता है, जिससे डेटा की सुरक्षा सुनिश्चित होती है।" : lang === 'ES' ? "HTTPS cifra el canal de comunicación utilizando SSL/TLS, garantizando la seguridad de los datos." : "HTTPS encrypts the communication channel using SSL/TLS, ensuring security, integrity, and privacy of exchanged data."
+              },
+              {
+                day: 5,
+                question: lang === 'HI' ? "डेटाबेस के ACID ट्रांजैक्शन गुणों में 'A' का क्या अर्थ है?" : lang === 'ES' ? "En las propiedades de transacción ACID de las bases de datos, ¿qué significa la 'A'?" : "What does the 'A' in ACID transaction properties of databases stand for?",
+                options: {
+                  A: lang === 'HI' ? "उपलब्धता (Availability)" : lang === 'ES' ? "Disponibilidad" : "Availability",
+                  B: lang === 'HI' ? "एटॉमीसिटी (Atomicity)" : lang === 'ES' ? "Atomicidad" : "Atomicity",
+                  C: lang === 'HI' ? "एसोसिएशन (Association)" : lang === 'ES' ? "Asociación" : "Association",
+                  D: lang === 'HI' ? "सहमति (Agreement)" : lang === 'ES' ? "Acuerdo" : "Agreement"
+                },
+                correct: "B",
+                explanation: lang === 'HI' ? "ACID गुण हैं: एटॉमीसिटी (सब कुछ या कुछ नहीं), कंसिस्टेंसी, आइसोलेशन और ड्यूरेबिलिटी।" : lang === 'ES' ? "Las propiedades ACID son: Atomicidad (todo o nada), Consistencia, Aislamiento y Durabilidad." : "ACID properties are: Atomicity (all or nothing), Consistency, Isolation, and Durability."
+              },
+              {
+                day: 6,
+                question: lang === 'HI' ? "नकारात्मक भार के बिना भारित ग्राफ में सबसे छोटा रास्ता खोजने के लिए आमतौर पर किस एल्गोरिथम का उपयोग किया जाता है?" : lang === 'ES' ? "¿Qué algoritmo se utiliza comúnmente para encontrar el camino más corto en un grafo ponderado sin pesos negativos?" : "Which algorithm is commonly used to find the shortest path in a weighted graph without negative weights?",
+                options: {
+                  A: "Kruskal's Algorithm",
+                  B: "Dijkstra's Algorithm",
+                  C: "Prim's Algorithm",
+                  D: "Floyd-Warshall Algorithm"
+                },
+                correct: "B",
+                explanation: lang === 'HI' ? "डिजकस्ट्रा का एल्गोरिथम गैर-नकारात्मक किनारे पथ लागत वाले ग्राफ के लिए एकल-स्रोत सबसे छोटे पथ की समस्या को हल करता है।" : lang === 'ES' ? "El algoritmo de Dijkstra resuelve el problema del camino más corto de fuente única para un grafo con costos de borde no negativos." : "Dijkstra's algorithm solves the single-source shortest path problem for a graph with non-negative edge path costs."
+              }
+            ];
+
+            const activeQuiz = dailyQuizzes[new Date().getDay()];
+
+            return (
+              <motion.div 
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 relative overflow-hidden group shadow-2xl"
+              >
+                <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/5 rounded-full blur-3xl -z-10" />
+                <div className="absolute -inset-px bg-gradient-to-r from-indigo-500/10 via-pink-500/5 to-cyan-500/10 rounded-2xl opacity-100 pointer-events-none" />
+
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 border-b border-slate-850">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-black text-indigo-400 bg-indigo-500/10 border border-indigo-500/25 px-2.5 py-0.5 rounded-full uppercase tracking-wider select-none">
+                        ⚡ {lang === 'HI' ? "दैनिक प्रश्नोत्तरी चुनौती" : lang === 'ES' ? "Desafío de Cuestionario Diario" : "Naukri-Style Daily Quiz"}
+                      </span>
+                      {quizStreak > 0 && (
+                        <span className="text-[9px] font-extrabold text-orange-400 bg-orange-500/10 border border-orange-500/25 px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 animate-pulse">
+                          🔥 {quizStreak} {lang === 'HI' ? "लगातार दिन" : lang === 'ES' ? "Racha" : "Streak"}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-sm font-black text-slate-100 uppercase tracking-tight">
+                      {lang === 'HI' ? "दैनिक पुरस्कार प्राप्त करने के लिए सही उत्तर दें" : lang === 'ES' ? "Responde correctamente para reclamar tus recompensas" : "Solve today's question to earn daily points & coins"}
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center gap-3 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-850 self-start md:self-auto select-none">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{lang === 'HI' ? "पुरस्कार:" : lang === 'ES' ? "Premios:" : "Rewards:"}</span>
+                    <span className="text-[10px] font-black text-indigo-400 uppercase">+30 XP</span>
+                    <span className="text-[10px] font-black text-yellow-400 uppercase">+15 Coins</span>
+                  </div>
+                </div>
+
+                {/* Question Area */}
+                <div className="py-6 space-y-5">
+                  <p className="text-sm font-extrabold text-slate-200 leading-normal">
+                    {activeQuiz.question}
+                  </p>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {Object.entries(activeQuiz.options).map(([key, val]) => {
+                      const isSelected = selectedQuizOption === key;
+                      const isCorrect = activeQuiz.correct === key;
+                      
+                      let btnClass = "bg-slate-950/40 border border-slate-800 text-slate-300 hover:border-indigo-500/50 hover:bg-indigo-500/5";
+                      
+                      if (quizAnswered) {
+                        if (isCorrect) {
+                          btnClass = "bg-emerald-500/10 border-2 border-emerald-500 text-emerald-400 font-extrabold shadow-lg shadow-emerald-500/5 scale-101";
+                        } else if (isSelected) {
+                          btnClass = "bg-red-500/10 border-2 border-red-500 text-red-400 font-extrabold shadow-lg shadow-red-500/5 animate-shake";
+                        } else {
+                          btnClass = "bg-slate-950/20 border border-slate-850/50 text-slate-600 opacity-60";
+                        }
+                      }
+
+                      return (
+                        <button
+                          key={key}
+                          disabled={quizAnswered}
+                          onClick={() => handleAnswerQuiz(key, activeQuiz.correct)}
+                          className={`w-full p-4 rounded-2xl text-left text-xs font-bold transition-all relative flex items-center justify-between cursor-pointer active:scale-98 ${btnClass}`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className={`w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-black shrink-0 ${
+                              quizAnswered
+                                ? isCorrect
+                                  ? 'bg-emerald-500 text-white'
+                                  : isSelected
+                                    ? 'bg-red-500 text-white'
+                                    : 'bg-slate-900 text-slate-650'
+                                : 'bg-indigo-500/10 border border-indigo-500/25 text-indigo-400 group-hover:bg-indigo-500 group-hover:text-white'
+                            }`}>
+                              {key}
+                            </span>
+                            <span>{val}</span>
+                          </div>
+
+                          {quizAnswered && isCorrect && (
+                            <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-md select-none">
+                              ✓ {lang === 'HI' ? "सही" : lang === 'ES' ? "Correcto" : "Correct"}
+                            </span>
+                          )}
+                          {quizAnswered && isSelected && !isCorrect && (
+                            <span className="text-[10px] font-black text-red-400 uppercase tracking-widest bg-red-500/10 border border-red-500/25 px-2 py-0.5 rounded-md select-none">
+                              ✗ {lang === 'HI' ? "गलत" : lang === 'ES' ? "Incorrecto" : "Incorrect"}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Explanation Area */}
+                <AnimatePresence>
+                  {quizAnswered && (
+                    <motion.div 
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      className="border-t border-slate-850 pt-4 space-y-2"
+                    >
+                      <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-wider">
+                        💡 {lang === 'HI' ? "स्पष्टीकरण:" : lang === 'ES' ? "Explicación:" : "Explanation:"}
+                      </h4>
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        {activeQuiz.explanation}
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.div>
+            );
+          })()}
 
           {/* Middle Row Layout (Aptitude stats & Interview feedback) */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">

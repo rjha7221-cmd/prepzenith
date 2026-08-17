@@ -42,48 +42,44 @@ export default function LoginPage() {
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState('');
 
-  const { login, signup, sendOtp, loginWithOtp, loginWithSocial, user } = useAuth();
+  const { login, signup, sendOtp, loginWithOtp, loginWithGoogle, user } = useAuth();
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const router = useRouter();
 
-  // Social OAuth states
-  const [socialModalOpen, setSocialModalOpen] = useState(false);
-  const [socialProvider, setSocialProvider] = useState<'Google' | 'GitHub' | 'LinkedIn' | null>(null);
-  const [socialEmail, setSocialEmail] = useState('');
-  const [socialName, setSocialName] = useState('');
-  const [socialSubmitting, setSocialSubmitting] = useState(false);
-
-  const handleSocialTrigger = (provider: 'Google' | 'GitHub' | 'LinkedIn') => {
-    setSocialProvider(provider);
-    setErrorMsg('');
-    if (provider === 'Google') {
-      setSocialName('Google Student');
-      setSocialEmail('google_user@gmail.com');
-    } else if (provider === 'GitHub') {
-      setSocialName('GitHub Coder');
-      setSocialEmail('github_coder@github.com');
-    } else {
-      setSocialName('LinkedIn Executive');
-      setSocialEmail('linkedin_profile@linkedin.com');
+  // Load Google Sign-In script
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.onload = () => {
+        if ((window as any).google) {
+          (window as any).google.accounts.id.initialize({
+            client_id: "878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com",
+            callback: handleGoogleCredentialResponse
+          });
+          
+          (window as any).google.accounts.id.renderButton(
+            document.getElementById("googleSignInBtn"),
+            { theme: "outline", size: "large", width: 320, shape: "pill" }
+          );
+        }
+      };
+      document.body.appendChild(script);
     }
-    setSocialModalOpen(true);
-  };
+  }, [activeTab]);
 
-  const handleSocialSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!socialEmail || !socialName || !socialProvider) return;
-    
-    setSocialSubmitting(true);
+  const handleGoogleCredentialResponse = async (response: any) => {
+    setSubmitting(true);
     setErrorMsg('');
     try {
-      await loginWithSocial(socialEmail, socialName, socialProvider);
-      setSocialModalOpen(false);
+      await loginWithGoogle(response.credential);
     } catch (err: any) {
-      console.error(err);
-      setErrorMsg(err.message || 'Social authentication failed');
+      setErrorMsg(err.message || 'Google Authentication failed');
     } finally {
-      setSocialSubmitting(false);
+      setSubmitting(false);
     }
   };
 
@@ -585,6 +581,52 @@ export default function LoginPage() {
                     {submitting ? 'Processing...' : (activeTab === 'login' ? 'Sign In' : 'Create Account')}
                   </button>
                 </form>
+
+                {/* Social Logins Divider */}
+                {activeTab === 'login' && (
+                  <>
+                    <div className="relative my-5 flex items-center justify-center">
+                      <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-slate-800"></div>
+                      </div>
+                      <span className="relative bg-slate-900 px-3 text-[9px] font-black text-slate-500 uppercase tracking-widest">
+                        Or Continue With
+                      </span>
+                    </div>
+
+                    {/* Social Buttons Container */}
+                    <div className="space-y-3">
+                      {/* Google Sign In Div */}
+                      <div className="w-full flex justify-center">
+                        <div id="googleSignInBtn" className="w-full max-w-[320px]"></div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 max-w-[320px] mx-auto">
+                        <button
+                          type="button"
+                          onClick={() => setErrorMsg("OAuth is currently only configured for Google. Please login using Google or standard Email/Password.")}
+                          className="flex justify-center items-center gap-1.5 px-3 py-2 bg-slate-950 border border-slate-800 hover:bg-slate-900 rounded-xl cursor-pointer transition-all hover:scale-102 hover:border-slate-700 text-xs font-bold text-slate-350"
+                        >
+                          <svg className="h-3.5 w-3.5 fill-slate-350" viewBox="0 0 24 24">
+                            <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+                          </svg>
+                          GitHub
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setErrorMsg("OAuth is currently only configured for Google. Please login using Google or standard Email/Password.")}
+                          className="flex justify-center items-center gap-1.5 px-3 py-2 bg-slate-950 border border-slate-800 hover:bg-slate-900 rounded-xl cursor-pointer transition-all hover:scale-102 hover:border-slate-700 text-xs font-bold text-slate-350"
+                        >
+                          <svg className="h-3.5 w-3.5 fill-[#0a66c2]" viewBox="0 0 24 24">
+                            <path d="M22.23 0H1.77C.8 0 0 .77 0 1.72v20.56C0 23.23.8 24 1.77 24h20.46c.98 0 1.77-.77 1.77-1.72V1.72C24 .77 23.2 0 22.23 0zM7.12 20.45H3.56V9h3.56v11.45zM5.34 7.43c-1.14 0-2.06-.92-2.06-2.06 0-1.14.92-2.06 2.06-2.06 1.14 0 2.06.92 2.06 2.06 0 1.14-.92 2.06-2.06 2.06zm15.11 13.02h-3.56v-5.6c0-1.34-.03-3.05-1.86-3.05-1.86 0-2.14 1.45-2.14 2.95v5.7h-3.56V9h3.42v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29z"/>
+                          </svg>
+                          LinkedIn
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 {/* About Developer Rishi Ojha */}
                 <div className="mt-8 text-center text-xs text-slate-500 space-y-1.5 border-t border-slate-850 pt-4">
