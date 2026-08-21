@@ -25,6 +25,22 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "PrepZenith - Student Placement Hub",
   description: "A comprehensive AI-powered placement platform. Scan resumes, practice mock HR and Technical interviews, solve DSA coding challenges, and take timed aptitude tests.",
+  keywords: ["PrepZenith", "Placement Prep", "AI Mock Interview", "Resume Analyzer", "DSA Coding Arena", "Aptitude Practice", "Interview AI", "Rishi Ojha"],
+  authors: [{ name: "Rishi Ojha" }],
+  creator: "Rishi Ojha",
+  publisher: "PrepZenith",
+  robots: {
+    index: true,
+    follow: true,
+  },
+  openGraph: {
+    title: "PrepZenith - Student Placement Hub",
+    description: "Prepare for your dream placements with AI Mock Recruiter interviews, ATS checks, and coding arenas.",
+    url: "https://prepzenith-m1ic.vercel.app",
+    siteName: "PrepZenith",
+    locale: "en_US",
+    type: "website",
+  },
 };
 
 export default function RootLayout({
