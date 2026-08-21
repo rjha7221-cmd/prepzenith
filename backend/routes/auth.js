@@ -592,7 +592,8 @@ router.post('/add-rewards', authenticateToken, async (req, res) => {
   }
 });
 
-const googleClient = new OAuth2Client('878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com');
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com';
+const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 // GOOGLE SECURE LOGIN
 router.post('/google-login', async (req, res) => {
@@ -604,7 +605,7 @@ router.post('/google-login', async (req, res) => {
   try {
     const ticket = await googleClient.verifyIdToken({
       idToken,
-      audience: '878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com',
+      audience: GOOGLE_CLIENT_ID,
     });
     const payload = ticket.getPayload();
     const email = payload.email;
