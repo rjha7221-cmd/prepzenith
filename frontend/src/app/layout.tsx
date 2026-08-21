@@ -41,6 +41,9 @@ export const metadata: Metadata = {
     locale: "en_US",
     type: "website",
   },
+  verification: {
+    google: "5aqtJDf6wjXxwVZxKyDMWOPLYDRcqpgFoV6MRAORb0M",
+  },
 };
 
 export default function RootLayout({
