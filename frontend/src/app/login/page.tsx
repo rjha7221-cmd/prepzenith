@@ -55,7 +55,7 @@ export default function LoginPage() {
         if ((window as any).google && btnElement) {
           try {
             (window as any).google.accounts.id.initialize({
-              client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com",
+              client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "582061322669-k115rrntashhh79cv2m4hfra1kfk7k8b.apps.googleusercontent.com",
               callback: handleGoogleCredentialResponse
             });
             

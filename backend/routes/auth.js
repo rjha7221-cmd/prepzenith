@@ -592,7 +592,7 @@ router.post('/add-rewards', authenticateToken, async (req, res) => {
   }
 });
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '878235282711-l59pttr12s438676fbf2j485a7304f5e.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '582061322669-k115rrntashhh79cv2m4hfra1kfk7k8b.apps.googleusercontent.com';
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 // GOOGLE SECURE LOGIN
