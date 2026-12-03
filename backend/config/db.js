@@ -135,23 +135,32 @@ if (!fs.existsSync(MOCK_DB_FILE)) {
   fs.writeFileSync(MOCK_DB_FILE, JSON.stringify(initialMockDb, null, 2), 'utf-8');
 }
 
-// Read from mock DB file
+// In-memory cache for Mock DB to eliminate 500KB synchronous disk parsing on every request
+let cachedMockDb = null;
+let pendingMockWrite = Promise.resolve();
+
+// Read from mock DB (cached in memory)
 const readMockDb = () => {
+  if (cachedMockDb) return cachedMockDb;
   try {
     const data = fs.readFileSync(MOCK_DB_FILE, 'utf-8');
-    return JSON.parse(data);
+    cachedMockDb = JSON.parse(data);
+    return cachedMockDb;
   } catch (error) {
-    return initialMockDb;
+    cachedMockDb = initialMockDb;
+    return cachedMockDb;
   }
 };
 
-// Write to mock DB file
+// Write to mock DB asynchronously without blocking the event loop
 const writeMockDb = (data) => {
-  try {
-    fs.writeFileSync(MOCK_DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
-  } catch (error) {
-    console.error("Error writing to mock DB:", error);
-  }
+  cachedMockDb = data;
+  const serialized = JSON.stringify(data, null, 2);
+  pendingMockWrite = pendingMockWrite
+    .then(() => fs.promises.writeFile(MOCK_DB_FILE, serialized, 'utf-8'))
+    .catch((error) => {
+      console.error("Error writing to mock DB:", error);
+    });
 };
 
 // Connect to Database based on Env variables
@@ -199,6 +208,9 @@ await seedPlacementDatabase();
 // Seed default questions and data for MongoDB
 async function seedMongoDefaults() {
   try {
+    await mongoDb.collection('users').createIndex({ email: 1 }, { unique: true }).catch(() => {});
+    await mongoDb.collection('users').createIndex({ id: 1 }).catch(() => {});
+
     const defaultUser = await mongoDb.collection('users').findOne({ email: "rjha7221@gmail.com" });
     if (!defaultUser) {
       console.log("--> Seeding default coachee student user to MongoDB...");
@@ -354,6 +366,22 @@ const db = {
           await mongoDb.collection('users').updateOne(
             { id: params[0] },
             { $inc: { xp_points: 30, coins: 15 } }
+          );
+          return { rows: [] };
+        }
+        // UPDATE users SET role = $1 WHERE email = $2
+        if (text.includes('SET role =')) {
+          await mongoDb.collection('users').updateOne(
+            { email: params[1] },
+            { $set: { role: params[0] } }
+          );
+          return { rows: [] };
+        }
+        // UPDATE users SET xp_points = $1, coins = $2, level = $3 WHERE id = $4
+        if (text.includes('SET xp_points = $1, coins = $2, level = $3')) {
+          await mongoDb.collection('users').updateOne(
+            { id: params[3] },
+            { $set: { xp_points: params[0], coins: params[1], level: params[2] } }
           );
           return { rows: [] };
         }

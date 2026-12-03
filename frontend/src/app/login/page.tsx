@@ -16,7 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import api from '@/services/api';
+import api, { warmupBackend } from '@/services/api';
 
 export default function LoginPage() {
   const [activeTab, setActiveTab] = useState<'login' | 'signup'>('login');
@@ -45,7 +45,23 @@ export default function LoginPage() {
   const { login, signup, sendOtp, loginWithOtp, loginWithGoogle, user } = useAuth();
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [slowSubmit, setSlowSubmit] = useState(false);
   const router = useRouter();
+
+  // Warm up backend immediately on login page load so sign-in is fast
+  useEffect(() => {
+    warmupBackend();
+  }, []);
+
+  // Show helpful status if cold-start takes more than 2.5 seconds
+  useEffect(() => {
+    if (!submitting) {
+      setSlowSubmit(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowSubmit(true), 2500);
+    return () => clearTimeout(timer);
+  }, [submitting]);
 
   // Load Google Sign-In script
   useEffect(() => {
@@ -354,7 +370,7 @@ export default function LoginPage() {
                         placeholder="••••••••"
                         value={forgotPassword}
                         onChange={(e) => setForgotPassword(e.target.value)}
-                        className="w-full pl-11 pr-4 py-3 bg-slate-955 border border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500 text-slate-100 text-sm transition-all"
+                        className="w-full pl-11 pr-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:outline-none focus:border-indigo-500 text-slate-100 text-sm transition-all"
                         required
                         minLength={6}
                         disabled={forgotSubmitting}
@@ -591,7 +607,9 @@ export default function LoginPage() {
                     disabled={submitting}
                     className="w-full mt-2 py-3 px-4 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-500 disabled:bg-blue-700/50 hover:shadow-lg hover:shadow-blue-500/10 transition-all flex items-center justify-center cursor-pointer uppercase tracking-wider shadow-md shadow-blue-500/10"
                   >
-                    {submitting ? 'Processing...' : (activeTab === 'login' ? 'Sign In' : 'Create Account')}
+                    {submitting
+                      ? (slowSubmit ? 'Waking up server... please wait' : 'Processing...')
+                      : (activeTab === 'login' ? 'Sign In' : 'Create Account')}
                   </button>
                 </form>
 

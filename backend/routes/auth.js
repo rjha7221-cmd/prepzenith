@@ -154,8 +154,8 @@ router.post('/send-otp', async (req, res) => {
     // Generate a random 6-digit OTP code
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
     
-    // Store in-memory with a 5 minute expiration
-    activeOtps[email] = {
+    // Store in-memory with a 5 minute expiration keyed by sanitizedEmail
+    activeOtps[sanitizedEmail] = {
       otp: otpCode,
       expiresAt: Date.now() + 5 * 60 * 1000
     };
@@ -250,25 +250,26 @@ router.post('/verify-otp', async (req, res) => {
     return res.status(400).json({ message: 'Email and OTP are required' });
   }
 
-  const record = activeOtps[email];
+  const sanitizedEmail = email.trim().toLowerCase();
+  const record = activeOtps[sanitizedEmail];
   if (!record) {
     return res.status(400).json({ message: 'No OTP request found for this email. Please request a new code.' });
   }
 
   if (Date.now() > record.expiresAt) {
-    delete activeOtps[email];
+    delete activeOtps[sanitizedEmail];
     return res.status(400).json({ message: 'Your verification OTP has expired. Please get a new OTP.' });
   }
 
-  if (record.otp !== otp) {
+  if (record.otp !== otp.trim()) {
     return res.status(400).json({ message: 'Invalid OTP code. Please check your email or console logs.' });
   }
 
   // Clear OTP from memory once validated
-  delete activeOtps[email];
+  delete activeOtps[sanitizedEmail];
 
   try {
-    const result = await db.query('SELECT * FROM users WHERE email = $1', [email]);
+    const result = await db.query('SELECT * FROM users WHERE email = $1', [sanitizedEmail]);
     if (result.rows.length === 0) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -325,61 +326,61 @@ router.post('/login', async (req, res) => {
   const sanitizedEmail = email.trim().toLowerCase();
 
   try {
-    console.log(`[LOGIN ATTEMPT] Email: ${sanitizedEmail}, Typed Password: ${password}`);
     const result = await db.query('SELECT * FROM users WHERE email = $1', [sanitizedEmail]);
     if (result.rows.length === 0) {
-      console.log(`[LOGIN FAILED] User not found in DB: ${sanitizedEmail}`);
-      return res.status(400).json({ message: 'Invalid credentials' });
+      return res.status(400).json({ message: 'Invalid email or password' });
     }
 
     const user = result.rows[0];
-    console.log(`[LOGIN USER FOUND] Email: ${user.email}, Hash: ${user.password_hash}`);
-    const isMatch = await bcrypt.compare(password, user.password_hash);
-    console.log(`[LOGIN MATCH STATUS] isMatch: ${isMatch}`);
-    if (!isMatch) {
-      return res.status(400).json({ message: 'Invalid credentials' });
+    if (!user.password_hash) {
+      return res.status(400).json({ message: 'This account uses Google Sign-In. Please sign in with Google or reset your password.' });
     }
 
-    // Update streak (simplified logic)
+    const isMatch = await bcrypt.compare(password, user.password_hash);
+    if (!isMatch) {
+      return res.status(400).json({ message: 'Invalid email or password' });
+    }
+
+    // Update streak & daily XP without blocking the login response
     const todayStr = new Date().toISOString().split('T')[0];
+    const lastActiveStr = user.last_active_date
+      ? new Date(user.last_active_date).toISOString().split('T')[0]
+      : null;
+
     let streakCount = user.streak_count || 0;
-    
-    if (user.last_active_date) {
-      const lastActive = new Date(user.last_active_date);
-      const today = new Date(todayStr);
-      const diffTime = Math.abs(today - lastActive);
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      
-      if (diffDays === 1) {
-        streakCount += 1;
-      } else if (diffDays > 1) {
+    let xpAwarded = 0;
+
+    if (lastActiveStr !== todayStr) {
+      xpAwarded = 10;
+      if (lastActiveStr) {
+        const diffDays = Math.round((new Date(todayStr).getTime() - new Date(lastActiveStr).getTime()) / (1000 * 60 * 60 * 24));
+        streakCount = diffDays === 1 ? streakCount + 1 : 1;
+      } else {
         streakCount = 1;
       }
-    } else {
-      streakCount = 1;
-    }
 
-    if (db.isMock()) {
-      const mockDb = db.mock.getDb();
-      const dbUser = mockDb.users.find(u => u.id === user.id);
-      if (dbUser) {
-        dbUser.streak_count = streakCount;
-        dbUser.last_active_date = todayStr;
-        dbUser.xp_points = (dbUser.xp_points || 0) + 10; // 10 XP for daily login
-        db.mock.saveDb(mockDb);
+      if (db.isMock()) {
+        const mockDb = db.mock.getDb();
+        const dbUser = mockDb.users.find(u => u.id === user.id);
+        if (dbUser) {
+          dbUser.streak_count = streakCount;
+          dbUser.last_active_date = todayStr;
+          dbUser.xp_points = (dbUser.xp_points || 0) + xpAwarded;
+          db.mock.saveDb(mockDb);
+        }
+      } else {
+        db.query(
+          'UPDATE users SET streak_count = $1, last_active_date = $2, xp_points = xp_points + 10 WHERE id = $3',
+          [streakCount, todayStr, user.id]
+        ).catch(console.error);
       }
-    } else {
-      await db.query(
-        'UPDATE users SET streak_count = $1, last_active_date = $2, xp_points = xp_points + 10 WHERE id = $3',
-        [streakCount, todayStr, user.id]
-      );
     }
 
     const updatedUser = {
       ...user,
       streak_count: streakCount,
       last_active_date: todayStr,
-      xp_points: (user.xp_points || 0) + 10
+      xp_points: (user.xp_points || 0) + xpAwarded
     };
 
     if (updatedUser.email === 'rjha7221@gmail.com' && updatedUser.role !== 'admin') {
@@ -608,7 +609,7 @@ router.post('/google-login', async (req, res) => {
       audience: GOOGLE_CLIENT_ID,
     });
     const payload = ticket.getPayload();
-    const email = payload.email;
+    const email = (payload.email || '').trim().toLowerCase();
     const fullName = payload.name;
 
     let user;

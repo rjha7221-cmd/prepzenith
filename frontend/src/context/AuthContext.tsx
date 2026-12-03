@@ -46,9 +46,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const response = await api.get('/auth/profile');
           setUser(response.data);
-        } catch (error) {
-          console.error("Token validation failed, logging out", error);
-          logout();
+        } catch (error: any) {
+          const status = error?.response?.status;
+          if (status === 401 || status === 403) {
+            console.error("Token expired or invalid, logging out", error);
+            logout();
+          } else {
+            console.warn("Could not reach profile endpoint yet (server may be waking up):", error?.message);
+          }
         }
       }
       setLoading(false);
@@ -56,57 +61,70 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loadUser();
   }, []);
 
+  const getPostLoginRoute = () => {
+    const onboarded = localStorage.getItem('interviewai_onboarded');
+    return onboarded === 'true' ? '/dashboard' : '/onboarding';
+  };
+
+  const formatApiError = (error: any, fallback: string) => {
+    if (error?.response?.data?.message) return error.response.data.message;
+    if (error?.code === 'ECONNABORTED' || !error?.response) {
+      return 'Server is taking a moment to wake up. Please try again in a few seconds.';
+    }
+    return fallback;
+  };
+
   const login = async (email: string, password: string) => {
     setLoading(true);
     try {
-      const response = await api.post('/auth/login', { email, password });
+      const response = await api.post('/auth/login', { email: email.trim(), password });
       const { token, user: userData } = response.data;
       localStorage.setItem('token', token);
       setUser(userData);
       setLoading(false);
-      router.push('/dashboard');
+      router.push(getPostLoginRoute());
     } catch (error: any) {
       setLoading(false);
-      throw new Error(error.response?.data?.message || 'Login failed');
+      throw new Error(formatApiError(error, 'Login failed'));
     }
   };
 
   const signup = async (email: string, password: string, fullName: string, otp: string) => {
     setLoading(true);
     try {
-      const response = await api.post('/auth/signup', { email, password, fullName, otp });
+      const response = await api.post('/auth/signup', { email: email.trim(), password, fullName: fullName.trim(), otp: otp.trim() });
       const { token, user: userData } = response.data;
       localStorage.setItem('token', token);
       setUser(userData);
       setLoading(false);
-      router.push('/dashboard');
+      router.push(getPostLoginRoute());
     } catch (error: any) {
       setLoading(false);
-      throw new Error(error.response?.data?.message || 'Registration failed');
+      throw new Error(formatApiError(error, 'Registration failed'));
     }
   };
 
   const sendOtp = async (email: string, type?: string): Promise<string> => {
     try {
-      const response = await api.post('/auth/send-otp', { email, type });
+      const response = await api.post('/auth/send-otp', { email: email.trim(), type });
       return response.data.message;
     } catch (error: any) {
-      throw new Error(error.response?.data?.message || 'Failed to send OTP');
+      throw new Error(formatApiError(error, 'Failed to send OTP'));
     }
   };
 
   const loginWithOtp = async (email: string, otp: string) => {
     setLoading(true);
     try {
-      const response = await api.post('/auth/verify-otp', { email, otp });
+      const response = await api.post('/auth/verify-otp', { email: email.trim(), otp: otp.trim() });
       const { token, user: userData } = response.data;
       localStorage.setItem('token', token);
       setUser(userData);
       setLoading(false);
-      router.push('/dashboard');
+      router.push(getPostLoginRoute());
     } catch (error: any) {
       setLoading(false);
-      throw new Error(error.response?.data?.message || 'OTP verification failed');
+      throw new Error(formatApiError(error, 'OTP verification failed'));
     }
   };
 

@@ -385,6 +385,14 @@ export async function seedPlacementDatabase() {
     if (fs.existsSync(MOCK_DB_FILE)) {
       const data = fs.readFileSync(MOCK_DB_FILE, 'utf-8');
       mockDb = JSON.parse(data);
+      if (
+        Array.isArray(mockDb.coding_questions) && mockDb.coding_questions.length >= 50 &&
+        Array.isArray(mockDb.aptitude_questions) && mockDb.aptitude_questions.length >= 50 &&
+        Array.isArray(mockDb.companies) && mockDb.companies.length > 0
+      ) {
+        console.log("--> Mock DB already seeded. Skipping redundant startup write.");
+        return;
+      }
     } else {
       mockDb = {
         users: [],

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
+import { warmupBackend } from '@/services/api';
 
 export default function SplashPage() {
   const router = useRouter();
@@ -10,9 +11,17 @@ export default function SplashPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Clear login token to force manual login on fresh entry
+    // Pre-warm backend during splash screen so login is instant
+    warmupBackend();
+
+    // Preserve token when launched as an installed PWA; only clear on fresh browser root visit
     if (typeof window !== 'undefined') {
-      localStorage.removeItem('token');
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as any).standalone === true;
+      if (!isStandalone) {
+        localStorage.removeItem('token');
+      }
     }
 
     // Fill progress bar over 2.5s

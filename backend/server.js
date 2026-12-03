@@ -53,9 +53,13 @@ app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/admin', adminRoutes);
 
-// Base Endpoint
+// Base & Health Endpoints (lightweight for cold-start warm-up)
 app.get('/', (req, res) => {
   res.json({ message: 'PrepZenith API Services running smoothly.' });
+});
+
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', uptime: process.uptime() });
 });
 
 // Error handling middleware
