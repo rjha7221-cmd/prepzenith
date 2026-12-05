@@ -7,8 +7,9 @@ const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const XAI_API_URL = 'https://api.x.ai/v1/chat/completions';
 
 const GROQ_MODELS = [
-  process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-  'llama-3.1-8b-instant',
+  process.env.GROQ_MODEL || 'qwen/qwen3.8-27b',
+  'openai/gpt-oss-20b',
+  'openai/gpt-oss-120b',
 ];
 const XAI_MODEL = process.env.GROK_MODEL || 'grok-3-mini';
 
@@ -16,7 +17,6 @@ function resolveProvider() {
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const grokKey = process.env.GROK_API_KEY?.trim() || process.env.XAI_API_KEY?.trim();
 
-  // Prefer explicit GROQ_API_KEY if present; auto-detect xai- vs gsk_ keys
   const rawKey = groqKey || grokKey || '';
   if (!rawKey) return null;
 
@@ -42,8 +42,8 @@ export function hasAIConfigured() {
 }
 
 /**
- * Calls Groq (free tier Llama models) or xAI Grok using an OpenAI-compatible chat completions API.
- * Automatically tries fallback model if the primary model fails or hits a model limit.
+ * Calls Groq (free tier models) or xAI Grok using an OpenAI-compatible chat completions API.
+ * Automatically tries fallback models if a model is unavailable or rejects json_object mode.
  */
 export async function callAI({
   messages,
@@ -59,6 +59,7 @@ export async function callAI({
 
   let lastError = null;
   for (const model of config.models) {
+    const useJsonFormat = jsonMode && !model.includes('gpt-oss');
     try {
       const payload = {
         model,
@@ -66,7 +67,7 @@ export async function callAI({
         temperature,
         max_tokens: maxTokens,
       };
-      if (jsonMode) {
+      if (useJsonFormat) {
         payload.response_format = { type: 'json_object' };
       }
 
@@ -80,7 +81,7 @@ export async function callAI({
 
       const content = response.data?.choices?.[0]?.message?.content;
       if (content && content.trim()) {
-        return content.trim();
+        return content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
       }
     } catch (err) {
       lastError = err;
@@ -99,7 +100,6 @@ export async function callAI({
  */
 export async function callAIJson(options) {
   const raw = await callAI({ ...options, jsonMode: true });
-  // Strip optional markdown code fences if returned
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')

@@ -16,6 +16,7 @@ import companyRoutes from './routes/companies.js';
 import leaderboardRoutes from './routes/leaderboard.js';
 import chatRoutes from './routes/chat.js';
 import adminRoutes from './routes/admin.js';
+import { hasAIConfigured } from './utils/aiClient.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,7 +60,7 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', uptime: process.uptime() });
+  res.json({ status: 'ok', uptime: process.uptime(), aiConfigured: hasAIConfigured() });
 });
 
 // Error handling middleware
