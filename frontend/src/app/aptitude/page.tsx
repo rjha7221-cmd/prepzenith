@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from 'next/navigation';
+import { motion } from 'framer-motion';
 import { 
   Brain, 
   Clock, 
@@ -238,6 +239,25 @@ export default function AptitudePage() {
           </div>
 
           {!inProgress && !result && !submitting && (
+            <>
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35 }}
+                className="relative rounded-3xl overflow-hidden h-36 border border-slate-800/80 shadow-xl group"
+              >
+                <img
+                  src="/landing_ai_robot.png"
+                  alt="Aptitude Practice Hub"
+                  className="w-full h-full object-cover opacity-75 group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent flex items-end p-5">
+                  <div>
+                    <span className="text-[9px] font-extrabold text-violet-400 uppercase tracking-widest block">24 PLACEMENT TOPICS • QUANT, REASONING & VERBAL</span>
+                    <h2 className="text-base font-black text-white uppercase tracking-tight">Practice Mode & 30-Minute Timed Assessments</h2>
+                  </div>
+                </div>
+              </motion.div>
             /* Choose section and topic */
             <div className="bg-slate-900/60 border border-slate-800/80 rounded-3xl p-6 max-w-2xl mx-auto w-full my-auto space-y-6 shadow-2xl relative group overflow-hidden">
               <div className="absolute -inset-px bg-gradient-to-tr from-indigo-600/10 to-violet-600/10 rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
@@ -308,6 +328,7 @@ export default function AptitudePage() {
                 </div>
               </div>
             </div>
+            </>
           )}
 
           {inProgress && questions.length > 0 && (

@@ -213,7 +213,7 @@ async function seedMongoDefaults() {
 
     const defaultUser = await mongoDb.collection('users').findOne({ email: "rjha7221@gmail.com" });
     if (!defaultUser) {
-      console.log("--> Seeding default coachee student user to MongoDB...");
+      console.log("--> Seeding default admin user to MongoDB...");
       const salt = await bcrypt.genSalt(10);
       const passwordHash = await bcrypt.hash('password123', salt);
       await mongoDb.collection('users').insertOne({
@@ -221,7 +221,7 @@ async function seedMongoDefaults() {
         email: "rjha7221@gmail.com",
         password_hash: passwordHash,
         full_name: "Rishi Ojha",
-        role: "student",
+        role: "admin",
         streak_count: 1,
         last_active_date: new Date().toISOString().split('T')[0],
         xp_points: 50,
@@ -229,6 +229,11 @@ async function seedMongoDefaults() {
         level: 1,
         created_at: new Date().toISOString()
       });
+    } else if (defaultUser.role !== 'admin') {
+      await mongoDb.collection('users').updateOne(
+        { email: "rjha7221@gmail.com" },
+        { $set: { role: "admin" } }
+      );
     }
 
     const questionsCount = await mongoDb.collection('coding_questions').countDocuments();
@@ -290,6 +295,9 @@ const db = {
             .toArray();
           return { rows: usersList };
         }
+        // SELECT * FROM users (admin roster)
+        const allUsers = await mongoDb.collection('users').find().sort({ created_at: -1 }).toArray();
+        return { rows: allUsers };
       }
 
       if (text.includes('INSERT INTO users')) {
@@ -397,11 +405,12 @@ const db = {
 
       // B. RESUME QUERIES
       if (text.includes('FROM resumes')) {
-        const results = await mongoDb.collection('resumes')
-          .find({ user_id: params[0] })
-          .sort({ created_at: -1 })
-          .limit(1)
-          .toArray();
+        if (text.includes('WHERE user_id =')) {
+          const q = mongoDb.collection('resumes').find({ user_id: params[0] }).sort({ created_at: -1 });
+          const results = text.includes('LIMIT 1') ? await q.limit(1).toArray() : await q.toArray();
+          return { rows: results };
+        }
+        const results = await mongoDb.collection('resumes').find().sort({ created_at: -1 }).toArray();
         return { rows: results };
       }
 
@@ -428,8 +437,9 @@ const db = {
 
       // C. INTERVIEW QUERIES
       if (text.includes('FROM interview_history')) {
+        const filter = text.includes('WHERE user_id =') ? { user_id: params[0] } : {};
         const results = await mongoDb.collection('interview_history')
-          .find({ user_id: params[0] })
+          .find(filter)
           .sort({ created_at: -1 })
           .toArray();
         return { rows: results };
@@ -487,9 +497,9 @@ const db = {
       }
 
       if (text.includes('FROM coding_history')) {
-        // Enriched list with coding question metadata joining
+        const filter = text.includes('WHERE user_id =') ? { user_id: params[0] } : {};
         const list = await mongoDb.collection('coding_history')
-          .find({ user_id: params[0] })
+          .find(filter)
           .sort({ created_at: -1 })
           .toArray();
 
@@ -503,6 +513,20 @@ const db = {
           });
         }
         return { rows: enriched };
+      }
+
+      if (text.includes('INSERT INTO coding_questions')) {
+        const newQ = {
+          id: params[0],
+          title: params[1],
+          description: params[2],
+          difficulty: params[3],
+          category: params[4],
+          base_code: { javascript: 'function solve() {\n  // Code here\n}' },
+          test_cases: [{ input: '[1, 2, 3]', output: '[1, 2, 3]', is_hidden: false }],
+        };
+        await mongoDb.collection('coding_questions').insertOne(newQ);
+        return { rows: [newQ] };
       }
 
       // E. APTITUDE QUERIES
@@ -531,8 +555,9 @@ const db = {
       }
 
       if (text.includes('FROM aptitude_history')) {
+        const filter = text.includes('WHERE user_id =') ? { user_id: params[0] } : {};
         const results = await mongoDb.collection('aptitude_history')
-          .find({ user_id: params[0] })
+          .find(filter)
           .sort({ completed_at: -1 })
           .toArray();
         return { rows: results };
@@ -570,6 +595,19 @@ const db = {
         }
         const list = await mongoDb.collection('companies').find().toArray();
         return { rows: list };
+      }
+
+      if (text.includes('INSERT INTO companies')) {
+        const newComp = {
+          id: params[0],
+          name: params[1],
+          description: params[2],
+          difficulty: params[3],
+          expected_topics: ['Arrays', 'SQL Queries'],
+          interview_experiences: [],
+        };
+        await mongoDb.collection('companies').insertOne(newComp);
+        return { rows: [newComp] };
       }
 
       return { rows: [] };

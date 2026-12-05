@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, FileText, Bot, Code, Brain, Milestone, Trophy, Building2, Sparkles, BookOpen, ShieldCheck, Briefcase, Calendar, Terminal, MessageSquare } from 'lucide-react';
+import { LayoutDashboard, FileText, Bot, Code, Brain, Milestone, Trophy, Building2, Sparkles, ShieldCheck } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 
@@ -91,22 +91,19 @@ export default function Sidebar({ className = "" }: SidebarProps) {
 
   const t = translations[lang] || translations.EN;
 
+  const isAdmin = user?.role === 'admin' || user?.email?.toLowerCase() === 'rjha7221@gmail.com';
+
   const menuItems = [
     { name: t.overview, href: '/dashboard', icon: LayoutDashboard },
     { name: t.resume, href: '/resume', icon: FileText },
     { name: t.interview, href: '/interview', icon: Bot },
     { name: t.coding, href: '/coding', icon: Code },
     { name: t.aptitude, href: '/aptitude', icon: Brain },
-    { name: t.dsLab, href: '/data-science', icon: Terminal },
     { name: t.roadmaps, href: '/roadmap', icon: Milestone },
-    { name: t.tracker, href: '/tracker', icon: Briefcase },
-    { name: t.scheduler, href: '/scheduler', icon: Calendar },
     { name: t.companies, href: '/companies', icon: Building2 },
-    { name: t.forum, href: '/forum', icon: MessageSquare },
     { name: t.certificates, href: '/certificates', icon: Trophy },
     { name: t.portfolio, href: '/portfolio', icon: Sparkles },
-    { name: t.notes, href: '/notes', icon: BookOpen },
-    ...(user?.role === 'admin' ? [{ name: t.admin, href: '/admin', icon: ShieldCheck }] : [])
+    ...(isAdmin ? [{ name: t.admin, href: '/admin', icon: ShieldCheck }] : [])
   ];
 
   return (

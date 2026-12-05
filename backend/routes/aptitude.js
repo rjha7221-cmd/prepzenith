@@ -12,9 +12,9 @@ router.get('/questions', authenticateToken, async (req, res) => {
   try {
     let result;
     if (section) {
-      result = await db.query('SELECT id, question, option_a, option_b, option_c, option_d, section FROM aptitude_questions WHERE section = $1', [section]);
+      result = await db.query('SELECT id, question, option_a, option_b, option_c, option_d, section, topic FROM aptitude_questions WHERE section = $1', [section]);
     } else {
-      result = await db.query('SELECT id, question, option_a, option_b, option_c, option_d, section FROM aptitude_questions');
+      result = await db.query('SELECT id, question, option_a, option_b, option_c, option_d, section, topic FROM aptitude_questions');
     }
 
     if (result.rows.length === 0 && db.isMock()) {

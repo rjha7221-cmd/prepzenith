@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
+import { motion } from 'framer-motion';
 import PageTransition from '../../components/PageTransition';
 import { 
   Terminal, 
@@ -282,6 +283,26 @@ export default function CodingPage() {
                   </span>
                 </div>
               </div>
+
+              {/* Visual Coding Hero Banner */}
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35 }}
+                className="relative rounded-3xl overflow-hidden h-36 border border-slate-800/80 shadow-xl group"
+              >
+                <img
+                  src="/dashboard_mockup.png"
+                  alt="Coding Arena"
+                  className="w-full h-full object-cover opacity-70 group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent flex items-end justify-between p-5">
+                  <div>
+                    <span className="text-[9px] font-extrabold text-cyan-400 uppercase tracking-widest block">100+ DSA PROBLEMS • JS, PYTHON, C++, JAVA</span>
+                    <h2 className="text-base font-black text-white uppercase tracking-tight">Practice Company-Grade Algorithms & Earn XP</h2>
+                  </div>
+                </div>
+              </motion.div>
 
               {/* Stats & Search Panel */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-6 items-stretch">

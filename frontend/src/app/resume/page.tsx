@@ -85,15 +85,8 @@ export default function ResumePage() {
   const { user } = useAuth();
   const router = useRouter();
   
-  // Toggling between Review/Create/Project tabs
-  const [activeTab, setActiveTab] = useState<'review' | 'tailor' | 'create' | 'project'>('review');
-
-  // Project Reviewer states
-  const [githubLink, setGithubLink] = useState('https://github.com/rishi-ojha/placemint');
-  const [reviewingProject, setReviewingProject] = useState(false);
-  const [projectStep, setProjectStep] = useState(0);
-  const [projectScore, setProjectScore] = useState<number | null>(null);
-  const [projectSuggestions, setProjectSuggestions] = useState<any>(null);
+  // Toggling between Review/Tailor/Create tabs
+  const [activeTab, setActiveTab] = useState<'review' | 'tailor' | 'create'>('review');
 
   // Resume Review states
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -123,37 +116,6 @@ export default function ResumePage() {
     } finally {
       setTailoring(false);
     }
-  };
-
-  // GitHub Connect states
-  const [connectingGithub, setConnectingGithub] = useState(false);
-  const [githubConnected, setGithubConnected] = useState(false);
-  const [githubData, setGithubData] = useState<any>(null);
-
-  const handleConnectGithub = () => {
-    setConnectingGithub(true);
-    setTimeout(() => {
-      setGithubConnected(true);
-      setConnectingGithub(false);
-      setGithubData({
-        username: "rjha7221",
-        publicRepos: 18,
-        starsCount: 142,
-        commitsCount: 840,
-        languages: ["TypeScript", "JavaScript", "Python", "SQL"],
-        projects: [
-          { name: "placemint-dashboard", description: "Automated candidate placement tracker built with Next.js & Turbopack.", stars: 54 },
-          { name: "ai-proctor-core", description: "Computer vision proctoring model utilizing facial eye-gaze tracking metrics.", stars: 88 }
-        ]
-      });
-      // Auto populate form
-      setFormName("Rishi Ojha");
-      setFormSummary("High-performing Computer Science graduate with hands-on experience building full-stack web applications, designing REST APIs, and implementing SQL relational database structures. Passionate about computer vision models and system optimization.");
-      setFormSkills("Python, SQL, TypeScript, Next.js, Pandas, PyTorch, computer vision, proctoring models, Git");
-      setFormProjTitle("placemint-dashboard");
-      setFormProjTech("TypeScript, Next.js, Framer Motion");
-      setFormProjDetails("• Automated candidate placement tracker built with Next.js & Turbopack.\n• Integrated facial eye-gaze tracking metrics for real-time webcam telemetry proctoring.");
-    }, 1200);
   };
 
   // Resume Creator Form states
@@ -251,34 +213,6 @@ export default function ResumePage() {
     window.print();
   };
 
-  const handleReviewProject = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!githubLink) return;
-    
-    setReviewingProject(true);
-    setProjectStep(0);
-    setProjectScore(null);
-    setProjectSuggestions(null);
-
-    let current = 0;
-    const interval = setInterval(() => {
-      current++;
-      if (current < 6) {
-        setProjectStep(current);
-      } else {
-        clearInterval(interval);
-        setProjectScore(88);
-        setProjectSuggestions({
-          quality: "Highly modular architecture using React hooks and functional component design. Extract business logic into specialized service wrappers.",
-          documentation: "Missing README.md details. Document the local setup instructions, environment key config requirements, and API mocks.",
-          security: "Exposure alert: Config parameters found directly in project configuration files. Transition credentials to environment variables (.env).",
-          scalability: "Ensure proper error boundary wrappers on async network payloads to avoid runtime crashes during heavy server traffic."
-        });
-        setReviewingProject(false);
-      }
-    }, 1000);
-  };
-
   return (
     <div className="flex flex-col min-h-screen bg-slate-950 text-slate-100">
       {/* Sticky isolated Back Header */}
@@ -344,19 +278,31 @@ export default function ResumePage() {
               >
                 Resume Creator
               </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('project')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  activeTab === 'project' 
-                    ? 'bg-indigo-600 text-white shadow' 
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Project Reviewer
-              </button>
             </div>
           </div>
+
+          {/* Visual Hero Banner */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+            className="relative rounded-3xl overflow-hidden h-36 border border-slate-800/80 shadow-xl group print:hidden"
+          >
+            <img
+              src="/resume_banner.jpg"
+              alt="AI Resume ATS Analyzer"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent flex items-end justify-between p-5">
+              <div>
+                <span className="text-[9px] font-extrabold text-indigo-400 uppercase tracking-widest block">GROQ AI ATS ENGINE</span>
+                <h2 className="text-base sm:text-lg font-black text-white uppercase tracking-tight">Smart Resume Scoring, Keyword Check & JD Tailoring</h2>
+              </div>
+              <span className="hidden sm:inline-flex text-[10px] font-bold bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 px-3 py-1 rounded-full">
+                +30 XP & +15 Coins per scan
+              </span>
+            </div>
+          </motion.div>
 
           {/* TAB 1: ATS ANALYZER (REVIEW) */}
           {activeTab === 'review' && (
@@ -536,7 +482,7 @@ export default function ResumePage() {
                               fill="none" 
                               stroke="#22d3ee" 
                               strokeWidth="3" 
-                              strokeDasharray="80 100" 
+                              strokeDasharray={`${result.formatting_score} 100`} 
                               strokeDashoffset="25" 
                               strokeLinecap="round" 
                               transform="rotate(-90 18 18)"
@@ -813,32 +759,6 @@ export default function ResumePage() {
                     Resume Content Details
                   </h3>
 
-                  {/* simulated GitHub Resume connect block */}
-                  <div className="bg-slate-950 p-4 border border-slate-855 rounded-xl space-y-3.5">
-                    <div className="flex justify-between items-center">
-                      <h4 className="text-[10px] text-slate-350 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                        <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
-                        Simulated GitHub Integration
-                      </h4>
-                      <button
-                        onClick={handleConnectGithub}
-                        disabled={connectingGithub}
-                        className="px-2 py-1 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800/40 text-white font-extrabold text-[8px] uppercase tracking-wider rounded-lg transition-all cursor-pointer"
-                      >
-                        {connectingGithub ? "Fetching..." : githubConnected ? "Re-sync GitHub" : "Connect GitHub"}
-                      </button>
-                    </div>
-
-                    {githubConnected && githubData && (
-                      <div className="text-[9px] text-slate-500 space-y-1 bg-slate-900/50 p-2.5 rounded-lg border border-slate-850 text-left">
-                        <div><span className="text-slate-400 font-bold">Username:</span> {githubData.username}</div>
-                        <div><span className="text-slate-400 font-bold">Public Repos:</span> {githubData.publicRepos} | <span className="text-slate-400 font-bold">Stars:</span> {githubData.starsCount}</div>
-                        <div><span className="text-slate-400 font-bold">Commits (Last Year):</span> {githubData.commitsCount} commits</div>
-                        <div><span className="text-slate-400 font-bold">Top Languages:</span> {githubData.languages.join(', ')}</div>
-                      </div>
-                    )}
-                  </div>
-
                   {/* Personal details */}
                   <div className="space-y-3">
                     <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Personal Info</div>
@@ -1096,171 +1016,12 @@ export default function ResumePage() {
                   </div>
 
                   <div className="text-[8px] text-center text-slate-400 font-sans mt-8 border-t border-slate-100 pt-2">
-                    Generated via PLACEMINT Student Placement Hub Resume Builder.
+                    Generated via PrepZenith Student Placement Hub Resume Builder.
                   </div>
                 </div>
 
               </div>
 
-            </div>
-          )}
-
-          {/* TAB 3: PROJECT REVIEWER */}
-          {activeTab === 'project' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 print:hidden">
-              {/* Left Config Panel (col-span-4) */}
-              <div className="xl:col-span-4 space-y-6">
-                <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 space-y-4 hover:border-indigo-500/30 transition-all shadow-xl relative overflow-hidden group">
-                  <div className="absolute -inset-px bg-gradient-to-tr from-indigo-600/5 to-violet-600/5 rounded-2xl opacity-100 pointer-events-none" />
-                  
-                  <div className="space-y-1 relative z-10">
-                    <span className="text-[9px] font-extrabold text-indigo-400 uppercase tracking-widest block">CODE REVIEW</span>
-                    <h3 className="text-sm font-bold text-slate-200">GitHub Project Reviewer</h3>
-                    <p className="text-[10px] text-slate-500 leading-normal">
-                      Input your project's GitHub link. Our AI will analyze your codebase modularity, documentation completeness, and security vulnerabilities.
-                    </p>
-                  </div>
-
-                  <form onSubmit={handleReviewProject} className="space-y-4 relative z-10">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">GitHub Repository Link</label>
-                      <input
-                        type="url"
-                        value={githubLink}
-                        onChange={(e) => setGithubLink(e.target.value)}
-                        placeholder="https://github.com/username/repo"
-                        className="w-full px-4 py-3 bg-slate-950 border border-slate-850 rounded-xl focus:outline-none focus:border-indigo-500 text-slate-100 text-sm transition-all"
-                        required
-                        disabled={reviewingProject}
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={reviewingProject || !githubLink}
-                      className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-850/40 text-white font-semibold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-indigo-600/10 cursor-pointer"
-                    >
-                      {reviewingProject ? (
-                        <>
-                          <RefreshCw className="h-4 w-4 animate-spin" />
-                          Reviewing Project...
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="h-4 w-4" />
-                          Scan Repository
-                        </>
-                      )}
-                    </button>
-                  </form>
-                </div>
-
-                {/* Console Logs */}
-                {reviewingProject && (
-                  <div className="bg-slate-950 border border-slate-850 p-4 rounded-2xl space-y-2 h-44 flex flex-col justify-between font-mono text-[10px] text-indigo-400">
-                    <div className="flex items-center gap-2 text-slate-400 border-b border-slate-900 pb-2">
-                      <AlertCircle className="h-3.5 w-3.5" />
-                      <span>AI CODE SCANNER LOGS</span>
-                    </div>
-                    <div className="flex-1 space-y-1.5 py-2 overflow-y-auto">
-                      {[
-                        "Cloning GitHub repository assets...",
-                        "Scanning directory structures...",
-                        "Parsing package dependencies...",
-                        "Analyzing code quality metrics...",
-                        "Running code security scans...",
-                        "Calculating placement readiness index..."
-                      ].slice(0, projectStep + 1).map((step, idx) => (
-                        <div key={idx} className="flex items-center gap-1.5 text-slate-350">
-                          <span className="text-indigo-500 font-bold">&gt;</span>
-                          <span>{step}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Right Output Panel (col-span-8) */}
-              <div className="xl:col-span-8 space-y-6">
-                {projectScore !== null && projectSuggestions ? (
-                  <div className="space-y-6">
-                    {/* Top Stats Banner */}
-                    <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
-                      <div className="flex items-center gap-4">
-                        {/* Concentric Circle Donut */}
-                        <div className="relative flex items-center justify-center">
-                          <svg className="h-16 w-16" viewBox="0 0 36 36">
-                            <circle cx="18" cy="18" r="14" fill="none" stroke="#111827" strokeWidth="3.5" />
-                            <circle 
-                              cx="18" 
-                              cy="18" 
-                              r="14" 
-                              fill="none" 
-                              stroke="#8b5cf6" 
-                              strokeWidth="3.5" 
-                              strokeDasharray={`${projectScore} 100`} 
-                              strokeDashoffset="25" 
-                              strokeLinecap="round" 
-                              transform="rotate(-90 18 18)"
-                              filter="drop-shadow(0 0 3px rgba(139, 92, 246, 0.5))"
-                            />
-                            <text x="18" y="21.5" textAnchor="middle" fill="#f3f4f6" className="text-[7.5px] font-black">{projectScore}%</text>
-                          </svg>
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-slate-200">GitHub Project Score</h3>
-                          <p className="text-[10px] text-indigo-400 mt-0.5 font-bold uppercase tracking-wider">Placement Readiness Score: B+ Tier</p>
-                        </div>
-                      </div>
-
-                      <div className="bg-slate-950 border border-slate-850 px-3.5 py-2 rounded-xl text-center space-y-0.5">
-                        <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block">Repository Health</span>
-                        <span className="text-xs font-black text-emerald-400 uppercase">Secure & Healthy</span>
-                      </div>
-                    </div>
-
-                    {/* Suggestions list */}
-                    <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 space-y-4 shadow-xl">
-                      <h3 className="text-xs font-bold text-slate-355 uppercase tracking-wider border-b border-slate-850 pb-2">
-                        Code Quality Suggestions
-                      </h3>
-                      
-                      <div className="space-y-4">
-                        <div className="bg-slate-950/60 border border-slate-855 p-4 rounded-xl space-y-1">
-                          <div className="text-[10px] text-indigo-400 font-extrabold uppercase">Code Modularity & Layout</div>
-                          <p className="text-xs text-slate-300 leading-relaxed">{projectSuggestions.quality}</p>
-                        </div>
-
-                        <div className="bg-slate-950/60 border border-slate-855 p-4 rounded-xl space-y-1">
-                          <div className="text-[10px] text-cyan-400 font-extrabold uppercase">Documentation (README)</div>
-                          <p className="text-xs text-slate-300 leading-relaxed">{projectSuggestions.documentation}</p>
-                        </div>
-
-                        <div className="bg-slate-950/60 border border-slate-855 p-4 rounded-xl space-y-1">
-                          <div className="text-[10px] text-red-400 font-extrabold uppercase">Security Scan</div>
-                          <p className="text-xs text-slate-300 leading-relaxed font-semibold">{projectSuggestions.security}</p>
-                        </div>
-
-                        <div className="bg-slate-950/60 border border-slate-855 p-4 rounded-xl space-y-1">
-                          <div className="text-[10px] text-violet-400 font-extrabold uppercase">Scalability & Database Buffering</div>
-                          <p className="text-xs text-slate-300 leading-relaxed">{projectSuggestions.scalability}</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-8 text-center space-y-4 flex flex-col items-center justify-center min-h-[300px] shadow-xl">
-                    <FolderOpen className="h-12 w-12 text-slate-600" />
-                    <div className="space-y-1.5 max-w-sm">
-                      <h4 className="font-bold text-slate-200 text-sm">No Repo Scanned Yet</h4>
-                      <p className="text-xs text-slate-500 leading-relaxed">
-                        Input your repository link on the left configuration panel to run automated code metrics reviews and quality analysis.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
             </div>
           )}
 

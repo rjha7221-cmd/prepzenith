@@ -42,19 +42,19 @@ export default function Navbar({ isLanding = false }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
+  const isAdmin = user?.role === 'admin' || user?.email?.toLowerCase() === 'rjha7221@gmail.com';
+
   const searchableRooms = [
-    { name: 'Dashboard Lobby', href: '/dashboard', desc: 'Main diagnostic hub & tasks' },
-    { name: 'Resume ATS Scanner', href: '/resume', desc: 'ATS scanner & scoring system' },
-    { name: 'AI Interview Proctor', href: '/interview', desc: 'AI mock interviews (verbal only)' },
+    { name: 'Dashboard Lobby', href: '/dashboard', desc: 'Main diagnostic hub & daily quiz' },
+    { name: 'Resume ATS Scanner', href: '/resume', desc: 'ATS scanner, AI tailoring & builder' },
+    { name: 'AI Mock Interview', href: '/interview', desc: 'AI HR & Technical interviews with proctoring' },
     { name: 'DSA Coding Arena', href: '/coding', desc: 'Solve LeetCode-style challenges' },
     { name: 'Aptitude Hub', href: '/aptitude', desc: 'Timed 30m tests & practice' },
-    { name: 'Mentor Scheduler', href: '/scheduler', desc: 'Schedule 1-on-1 calls with SDE mentors' },
-    { name: 'Community Forum', href: '/forum', desc: 'SDE discussions & upvotes' },
+    { name: 'Study Roadmaps', href: '/roadmap', desc: 'AI-generated placement roadmaps' },
+    { name: 'Company Hub', href: '/companies', desc: 'Specific target preparation lists' },
     { name: 'Readiness Certificates', href: '/certificates', desc: 'Claim your validated credentials' },
     { name: 'Portfolio Generator', href: '/portfolio', desc: 'Deploy personal student portfolio' },
-    { name: 'Study Roadmaps', href: '/roadmap', desc: 'Explore career path timelines' },
-    { name: 'Interview Journal Notes', href: '/notes', desc: 'Review notes, mistakes & checklists' },
-    { name: 'Company Hub', href: '/companies', desc: 'Specific target preparation lists' }
+    ...(isAdmin ? [{ name: 'Admin Panel', href: '/admin', desc: 'Real user sign-ins, analytics & controls' }] : [])
   ];
 
   const filteredRooms = searchQuery.trim() === ''
@@ -128,8 +128,7 @@ export default function Navbar({ isLanding = false }: NavbarProps) {
     { name: 'Company Hub', href: '/companies', icon: Building2 },
     { name: 'Certificates', href: '/certificates', icon: Trophy },
     { name: 'Portfolio Generator', href: '/portfolio', icon: Sparkles },
-    { name: 'Interview Notes', href: '/notes', icon: BookOpen },
-    { name: 'Admin Panel', href: '/admin', icon: ShieldCheck }
+    ...(isAdmin ? [{ name: 'Admin Panel', href: '/admin', icon: ShieldCheck }] : [])
   ];
 
   if (isLanding) {
@@ -367,6 +366,18 @@ export default function Navbar({ isLanding = false }: NavbarProps) {
                 <Award className="h-3 w-3" />
                 <span>LVL {user.level}</span>
               </div>
+
+              {/* Admin Quick Access Pill (Visible only to Admin) */}
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="flex items-center gap-1.5 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1 rounded-xl text-[10px] font-extrabold border border-emerald-500/25 transition-all"
+                  title="Open Admin Panel"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline uppercase tracking-wider">Admin</span>
+                </Link>
+              )}
 
               {/* Profile Menu & Theme Toggle */}
               <div className="flex items-center gap-1.5 border-l border-slate-900 pl-2">

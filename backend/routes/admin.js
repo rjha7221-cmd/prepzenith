@@ -1,106 +1,139 @@
 import express from 'express';
 import db from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
+import { hasAIConfigured } from '../utils/aiClient.js';
 
 const router = express.Router();
 
 // Enforce admin permission for all endpoints
 router.use(authenticateToken);
 router.use((req, res, next) => {
-  if (req.user && req.user.role === 'admin') {
+  const isOwnerAdmin = req.user?.email?.toLowerCase() === 'rjha7221@gmail.com';
+  if (req.user && (req.user.role === 'admin' || isOwnerAdmin)) {
     next();
   } else {
     return res.status(403).json({ message: 'Access denied: Admin role required' });
   }
 });
 
-// GET ALL ADMIN METRICS & DATABASES
+// GET ALL ADMIN METRICS & REAL USER ANALYTICS
 router.get('/stats', async (req, res) => {
   try {
     let users = [];
     let interviews = [];
+    let resumes = [];
+    let codingHistory = [];
+    let aptitudeHistory = [];
     let companies = [];
     let questions = [];
     let feedbacks = [];
     let blogs = [];
 
-    // Query databases
     if (db.isMock()) {
       const mockDb = db.mock.getDb();
       users = mockDb.users || [];
       interviews = mockDb.interview_history || [];
+      resumes = mockDb.resumes || [];
+      codingHistory = mockDb.coding_history || [];
+      aptitudeHistory = mockDb.aptitude_history || [];
       companies = mockDb.companies || [];
       questions = mockDb.coding_questions || [];
-      feedbacks = mockDb.feedback || [
-        { id: '1', author: 'Rishi Ojha', rating: 5, content: 'Gmail SMTP OTP works perfectly on login verification screens!' },
-        { id: '2', author: 'Aarav Sharma', rating: 4, content: 'Proctoring circular camera feed and speaking tracking is highly interactive.' }
-      ];
-      blogs = mockDb.blogs || [
-        { id: 'b1', title: 'Cracking Google SDE Interview Guide', author: 'Rishi Ojha' },
-        { id: 'b2', title: 'Top 10 Dynamic Programming Questions', author: 'Rishi Ojha' }
-      ];
+      feedbacks = mockDb.feedback || [];
+      blogs = mockDb.blogs || [];
     } else {
-      // Direct SQL queries for live PG databases
-      const usersRes = await db.query('SELECT * FROM users');
-      users = usersRes.rows;
+      const [usersRes, interviewsRes, resumesRes, codingHistRes, aptHistRes, companiesRes, questionsRes] = await Promise.all([
+        db.query('SELECT * FROM users'),
+        db.query('SELECT * FROM interview_history').catch(() => ({ rows: [] })),
+        db.query('SELECT * FROM resumes').catch(() => ({ rows: [] })),
+        db.query('SELECT * FROM coding_history').catch(() => ({ rows: [] })),
+        db.query('SELECT * FROM aptitude_history').catch(() => ({ rows: [] })),
+        db.query('SELECT * FROM companies').catch(() => ({ rows: [] })),
+        db.query('SELECT * FROM coding_questions').catch(() => ({ rows: [] })),
+      ]);
+      users = usersRes.rows || [];
+      interviews = interviewsRes.rows || [];
+      resumes = resumesRes.rows || [];
+      codingHistory = codingHistRes.rows || [];
+      aptitudeHistory = aptHistRes.rows || [];
+      companies = companiesRes.rows || [];
+      questions = questionsRes.rows || [];
 
-      const interviewsRes = await db.query('SELECT * FROM interviews');
-      interviews = interviewsRes.rows;
-
-      const companiesRes = await db.query('SELECT * FROM companies');
-      companies = companiesRes.rows;
-
-      const questionsRes = await db.query('SELECT * FROM coding_questions');
-      questions = questionsRes.rows;
-      
       try {
         const feedRes = await db.query('SELECT * FROM feedback');
-        feedbacks = feedRes.rows;
-      } catch (e) {
-        // Table may not exist yet in empty SQL setups
-        feedbacks = [
-          { id: '1', author: 'Rishi Ojha', rating: 5, content: 'Gmail SMTP OTP works perfectly on login verification screens!' }
-        ];
+        feedbacks = feedRes.rows || [];
+      } catch {
+        feedbacks = [];
       }
 
       try {
         const blogsRes = await db.query('SELECT * FROM blogs');
-        blogs = blogsRes.rows;
-      } catch (e) {
-        blogs = [
-          { id: 'b1', title: 'Cracking Google SDE Interview Guide', author: 'Rishi Ojha' }
-        ];
+        blogs = blogsRes.rows || [];
+      } catch {
+        blogs = [];
       }
     }
 
-    // Calculate premium ratios and token usages
-    const premiumUsers = users.filter(u => u.coins > 100).length;
-    const basicUsers = users.length - premiumUsers;
-    const computedRevenue = (premiumUsers * 299) + 120000; // base scale + pro tier
-    const tokenUsageCount = interviews.length * 15200; // estimated tokens per mock
+    const toDateKey = (val) => {
+      if (!val) return '';
+      try {
+        return new Date(val).toISOString().split('T')[0];
+      } catch {
+        return '';
+      }
+    };
 
-    // Return response
-    return res.json({
-      activeUsers: users.length,
-      dailyInterviews: interviews.length,
-      revenue: computedRevenue,
-      aiUsage: tokenUsageCount,
-      subscriptionReports: {
-        free: basicUsers,
-        pro: premiumUsers,
-        elite: Math.max(1, Math.round(users.length * 0.05))
-      },
-      questions: questions.map(q => ({ id: q.id, title: q.title, category: q.category || 'DSA', difficulty: q.difficulty || 'Easy' })),
-      companies: companies.map(c => ({ id: c.id, name: c.name, difficulty: c.difficulty || 'Medium' })),
-      users: users.map(u => ({
+    const todayStr = new Date().toISOString().split('T')[0];
+    const signedInToday = users.filter(u => toDateKey(u.last_active_date) === todayStr).length;
+    const signedUpToday = users.filter(u => toDateKey(u.created_at) === todayStr).length;
+    const adminCount = users.filter(u => u.role === 'admin' || (u.email || '').toLowerCase() === 'rjha7221@gmail.com').length;
+    const studentCount = users.length - adminCount;
+
+    // Build per-user real activity counts
+    const interviewCounts = new Map();
+    interviews.forEach(i => interviewCounts.set(i.user_id, (interviewCounts.get(i.user_id) || 0) + 1));
+
+    const resumeCounts = new Map();
+    resumes.forEach(r => resumeCounts.set(r.user_id, (resumeCounts.get(r.user_id) || 0) + 1));
+
+    const codingCounts = new Map();
+    codingHistory.forEach(c => codingCounts.set(c.user_id, (codingCounts.get(c.user_id) || 0) + 1));
+
+    const aptitudeCounts = new Map();
+    aptitudeHistory.forEach(a => aptitudeCounts.set(a.user_id, (aptitudeCounts.get(a.user_id) || 0) + 1));
+
+    const formattedUsers = users
+      .map(u => ({
         id: u.id,
         email: u.email,
-        full_name: u.full_name,
+        full_name: u.full_name || 'Student',
+        role: (u.email || '').toLowerCase() === 'rjha7221@gmail.com' ? 'admin' : (u.role || 'student'),
+        streak_count: u.streak_count || 0,
         coins: u.coins || 0,
         level: u.level || 1,
         xp_points: u.xp_points || 0,
-        created_at: u.created_at
-      })),
+        last_active_date: u.last_active_date || null,
+        created_at: u.created_at || null,
+        interviewCount: interviewCounts.get(u.id) || 0,
+        resumeCount: resumeCounts.get(u.id) || 0,
+        codingCount: codingCounts.get(u.id) || 0,
+        aptitudeCount: aptitudeCounts.get(u.id) || 0,
+      }))
+      .sort((a, b) => new Date(b.last_active_date || b.created_at || 0).getTime() - new Date(a.last_active_date || a.created_at || 0).getTime());
+
+    return res.json({
+      activeUsers: users.length,
+      signedInToday,
+      signedUpToday,
+      adminCount,
+      studentCount,
+      dailyInterviews: interviews.length,
+      totalResumes: resumes.length,
+      totalCodingSubmissions: codingHistory.length,
+      totalAptitudeTests: aptitudeHistory.length,
+      aiConfigured: hasAIConfigured(),
+      questions: questions.map(q => ({ id: q.id, title: q.title, category: q.category || 'DSA', difficulty: q.difficulty || 'Easy' })),
+      companies: companies.map(c => ({ id: c.id, name: c.name, difficulty: c.difficulty || 'Medium' })),
+      users: formattedUsers,
       feedbacks,
       blogs
     });

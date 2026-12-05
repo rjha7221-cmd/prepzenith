@@ -13,7 +13,7 @@ const activeSessions = new Map();
 
 // START AN INTERVIEW
 router.post('/start', authenticateToken, async (req, res) => {
-  const { type, roleTarget } = req.body; // type = 'HR' or 'Technical', roleTarget = e.g., 'React Developer'
+  const { type, roleTarget, behavioralTopic } = req.body; // type = 'HR' or 'Technical', roleTarget = e.g., 'React Developer'
 
   if (!type || !roleTarget) {
     return res.status(400).json({ message: 'Interview type and role target are required' });
@@ -56,11 +56,11 @@ router.post('/start', authenticateToken, async (req, res) => {
           messages: [
             {
               role: 'system',
-              content: `You are an experienced ${type} interviewer hiring for a ${roleTarget} position. Greet the candidate briefly and ask one clear, engaging opening question. If skills or projects are provided, tailor technical questions to them. Keep it to 2-3 sentences.`,
+              content: `You are an experienced ${type} interviewer hiring for a ${roleTarget} position.${type === 'HR' && behavioralTopic ? ` Focus the behavioral assessment on "${behavioralTopic}" using the STAR method.` : ''} Greet the candidate briefly and ask one clear, engaging opening question. If skills or projects are provided, tailor technical questions to them. Keep it to 2-3 sentences.`,
             },
             {
               role: 'user',
-              content: `Interview Type: ${type}\nTarget Role: ${roleTarget}\nCandidate Skills: ${JSON.stringify(skills)}\nCandidate Projects: ${JSON.stringify(projects)}`,
+              content: `Interview Type: ${type}\nTarget Role: ${roleTarget}\nBehavioral Focus: ${behavioralTopic || 'General'}\nCandidate Skills: ${JSON.stringify(skills)}\nCandidate Projects: ${JSON.stringify(projects)}`,
             },
           ],
           temperature: 0.7,
@@ -119,13 +119,25 @@ router.post('/start', authenticateToken, async (req, res) => {
 
 // MESSAGE INTERACTION
 router.post('/message', authenticateToken, async (req, res) => {
-  const { sessionId, message } = req.body;
+  const { sessionId, message, transcript: clientTranscript, type: clientType, roleTarget: clientRole } = req.body;
 
   if (!sessionId || !message) {
     return res.status(400).json({ message: 'Session ID and message are required' });
   }
 
-  const session = activeSessions.get(sessionId);
+  let session = activeSessions.get(sessionId);
+  if (!session && Array.isArray(clientTranscript)) {
+    session = {
+      sessionId,
+      userId: req.user.id,
+      type: clientType || 'HR',
+      roleTarget: clientRole || 'Software Engineer',
+      transcript: [...clientTranscript],
+      skills: [],
+      projects: []
+    };
+    activeSessions.set(sessionId, session);
+  }
   if (!session) {
     return res.status(404).json({ message: 'Interview session not found or already finished' });
   }
@@ -274,13 +286,24 @@ Return ONLY valid JSON with:
 
 // SUBMIT & SCORE INTERVIEW
 router.post('/submit', authenticateToken, async (req, res) => {
-  const { sessionId, tabSwitches, disqualified } = req.body;
+  const { sessionId, tabSwitches, disqualified, transcript: clientTranscript, type: clientType, roleTarget: clientRole } = req.body;
 
   if (!sessionId) {
     return res.status(400).json({ message: 'Session ID is required' });
   }
 
-  const session = activeSessions.get(sessionId);
+  let session = activeSessions.get(sessionId);
+  if (!session && Array.isArray(clientTranscript)) {
+    session = {
+      sessionId,
+      userId: req.user.id,
+      type: clientType || 'HR',
+      roleTarget: clientRole || 'Software Engineer',
+      transcript: [...clientTranscript],
+      skills: [],
+      projects: []
+    };
+  }
   if (!session) {
     return res.status(404).json({ message: 'Session not found' });
   }

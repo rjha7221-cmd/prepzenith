@@ -132,6 +132,9 @@ export default function InterviewPage() {
 
   // Speech Recognition Ref
   const recognitionRef = useRef<any>(null);
+  const [speechSupported, setSpeechSupported] = useState(true);
+  const [cameraCoveredMsg, setCameraCoveredMsg] = useState('');
+  const darkFrameCountRef = useRef(0);
 
   // Update clock dynamically
   useEffect(() => {
@@ -178,6 +181,8 @@ export default function InterviewPage() {
         };
 
         recognitionRef.current = rec;
+      } else {
+        setSpeechSupported(false);
       }
     }
   }, []);
@@ -381,9 +386,14 @@ export default function InterviewPage() {
     };
   }, [inProgress, isDisqualified, isRecording]);
 
-  // Proctoring: check camera stream active status during exam
+  // Proctoring: check camera stream active status & darkness/cover check during exam
   useEffect(() => {
     if (!inProgress || isDisqualified) return;
+
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = 32;
+    sampleCanvas.height = 24;
+    const sampleCtx = sampleCanvas.getContext('2d');
 
     const interval = setInterval(() => {
       let isCameraDead = !cameraActive;
@@ -394,14 +404,43 @@ export default function InterviewPage() {
         }
       }
 
+      // Check if webcam feed is covered / pitch black
+      let isFrameDark = false;
+      if (!isCameraDead && videoRef.current && videoRef.current.readyState >= 2 && sampleCtx) {
+        try {
+          sampleCtx.drawImage(videoRef.current, 0, 0, 32, 24);
+          const pixels = sampleCtx.getImageData(0, 0, 32, 24).data;
+          let sum = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            sum += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
+          }
+          const avgBrightness = sum / (32 * 24);
+          if (avgBrightness < 10) {
+            isFrameDark = true;
+          }
+        } catch {
+          // ignore canvas read errors
+        }
+      }
+
+      if (isFrameDark && !isCameraDead) {
+        darkFrameCountRef.current += 1;
+        setCameraCoveredMsg('Camera feed appears covered or very dark. Please keep your face clearly visible.');
+        if (darkFrameCountRef.current < 2) return; // warn softly on first dark sample; count violation on prolonged cover
+        darkFrameCountRef.current = 0;
+        isCameraDead = true;
+      } else {
+        darkFrameCountRef.current = 0;
+        setCameraCoveredMsg('');
+      }
+
       if (isCameraDead) {
-        // Pause recording if speaking
         if (isRecording && recognitionRef.current) {
           recognitionRef.current.stop();
           setIsRecording(false);
         }
 
-        setProctorWarningReason('Webcam or face feed is not detected. Please ensure your camera is enabled and your face remains fully visible.');
+        setProctorWarningReason('Webcam or face feed is not detected (camera disabled or covered). Please ensure your camera is enabled and your face remains visible.');
         setProctorWarnings(prev => {
           const newWarnings = prev + 1;
           if (newWarnings >= 3) {
@@ -413,7 +452,7 @@ export default function InterviewPage() {
           }
         });
       }
-    }, 5000); // Check every 5 seconds
+    }, 4500);
 
     return () => clearInterval(interval);
   }, [inProgress, cameraActive, cameraStream, isRecording, isDisqualified]);
@@ -477,17 +516,20 @@ export default function InterviewPage() {
     try {
       const response = await api.post('/interview/start', {
         type: interviewType,
-        roleTarget
+        roleTarget,
+        behavioralTopic
       });
       setSessionId(response.data.sessionId);
       setTranscript([{ role: 'assistant', text: response.data.question }]);
+      setLoadingReply(false);
       speakText(response.data.question);
       startTimer();
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
+      stopWebcam();
       setInProgress(false);
       setLoadingReply(false);
-      alert("Failed to connect to backend server. Make sure it is running on port 5000!");
+      alert(error?.response?.data?.message || "Failed to connect to AI Interview server. Please try again.");
     }
   };
 
@@ -510,20 +552,28 @@ export default function InterviewPage() {
       setIsRecording(false);
     }
 
-    const userMsg = currentInput;
+    const userMsg = currentInput.trim();
+    const updatedTranscript: ChatMessage[] = [...transcript, { role: 'user', text: userMsg }];
     setCurrentInput('');
-    setTranscript(prev => [...prev, { role: 'user', text: userMsg }]);
+    setTranscript(updatedTranscript);
     setLoadingReply(true);
 
     try {
       const response = await api.post('/interview/message', {
         sessionId,
-        message: userMsg
+        message: userMsg,
+        transcript,
+        type: interviewType,
+        roleTarget
       });
       setTranscript(prev => [...prev, { role: 'assistant', text: response.data.question }]);
       speakText(response.data.question);
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
+      setTranscript(prev => [
+        ...prev,
+        { role: 'assistant', text: error?.response?.data?.message || "Connection hiccup while processing your answer. Please submit your response again." }
+      ]);
     } finally {
       setLoadingReply(false);
     }
@@ -538,7 +588,10 @@ export default function InterviewPage() {
       const response = await api.post('/interview/submit', { 
         sessionId,
         tabSwitches: proctorWarnings,
-        disqualified: isDisqualified
+        disqualified: isDisqualified,
+        transcript,
+        type: interviewType,
+        roleTarget
       });
       setEvaluation(response.data);
       setInProgress(false);
@@ -561,16 +614,7 @@ export default function InterviewPage() {
 
   const handleMicToggle = () => {
     if (!recognitionRef.current) {
-      // Fallback mock speech simulator
-      if (!isRecording) {
-        setIsRecording(true);
-        setTimeout(() => {
-          setCurrentInput("Sure! In my recent web projects, I built dynamic layouts and worked with React hooks like useState, useEffect, and custom Context providers to manage application state cleanly.");
-          setIsRecording(false);
-        }, 3000);
-      } else {
-        setIsRecording(false);
-      }
+      setSpeechSupported(false);
       return;
     }
 
@@ -681,15 +725,36 @@ export default function InterviewPage() {
 
           {!inProgress && !evaluation && !submittingEvaluation && (
             /* Config panel */
-            <div className="bg-slate-900/60 border border-slate-800/80 rounded-3xl p-6 max-w-xl mx-auto w-full my-auto space-y-6 shadow-2xl relative group overflow-hidden">
-              <div className="absolute -inset-px bg-gradient-to-tr from-indigo-600/10 to-violet-600/10 rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
-              <div className="text-center space-y-2">
-                <div className="inline-flex p-3 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 rounded-2xl">
-                  <Sparkles className="h-6 w-6" />
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35 }}
+              className="space-y-6 max-w-xl mx-auto w-full my-auto"
+            >
+              {/* Visual Hero Banner */}
+              <div className="relative rounded-3xl overflow-hidden h-36 border border-slate-800/80 shadow-xl group">
+                <img
+                  src="/interview_banner.jpg"
+                  alt="AI Mock Interview Coach"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent flex items-end p-5">
+                  <div>
+                    <span className="text-[9px] font-extrabold text-cyan-400 uppercase tracking-widest block">GROQ AI + LIVE WEBCAM PROCTORING</span>
+                    <h2 className="text-base font-black text-white uppercase tracking-tight">Realistic Corporate Interview Simulator</h2>
+                  </div>
                 </div>
-                <h2 className="text-lg font-bold text-slate-200">Configure Mock Interview</h2>
-                <p className="text-xs text-slate-500">Tailor the round to your target profile. AI will read your resume to customize questions.</p>
               </div>
+
+              <div className="bg-slate-900/60 border border-slate-800/80 rounded-3xl p-6 w-full space-y-6 shadow-2xl relative group overflow-hidden">
+                <div className="absolute -inset-px bg-gradient-to-tr from-indigo-600/10 to-violet-600/10 rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+                <div className="text-center space-y-2">
+                  <div className="inline-flex p-3 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 rounded-2xl">
+                    <Sparkles className="h-6 w-6" />
+                  </div>
+                  <h2 className="text-lg font-bold text-slate-200">Configure Mock Interview</h2>
+                  <p className="text-xs text-slate-500">Tailor the round to your target profile. AI will read your resume to customize questions.</p>
+                </div>
 
               {/* Webcam Pre-Check Preview */}
               <div className="w-full flex flex-col items-center justify-center space-y-2 pb-2">
@@ -789,7 +854,8 @@ export default function InterviewPage() {
                   Start Mock Interview
                 </button>
               </form>
-            </div>
+              </div>
+            </motion.div>
           )}
 
           {inProgress && (
@@ -843,64 +909,64 @@ export default function InterviewPage() {
                   )}
                 </div>
 
-                {/* Verbal Input controls */}
+                {/* Verbal + Editable Answer controls */}
                 <div className="bg-slate-950/80 border-t border-slate-850 p-6 flex flex-col items-center justify-center space-y-4">
                   
                   {/* Glowing microphone bubble */}
-                  <div className="relative flex items-center justify-center">
-                    {isRecording && (
-                      <div className="absolute inset-0 w-16 h-16 rounded-full bg-red-500/20 border border-red-500/30 animate-ping" />
-                    )}
-                    <button
-                      type="button"
-                      onClick={handleMicToggle}
-                      className={`relative z-10 w-16 h-16 rounded-full flex items-center justify-center border transition-all cursor-pointer shadow-lg active:scale-95 ${
-                        isRecording
-                          ? 'bg-red-500 border-red-400 text-white shadow-red-500/20'
-                          : 'bg-slate-900 border-slate-800 text-indigo-400 hover:text-indigo-300 hover:border-indigo-500/40'
-                      }`}
-                      title={isRecording ? "Stop Capture" : "Start Speaking"}
-                    >
-                      {isRecording ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
-                    </button>
-                  </div>
+                  {speechSupported && (
+                    <div className="relative flex items-center justify-center">
+                      {isRecording && (
+                        <div className="absolute inset-0 w-16 h-16 rounded-full bg-red-500/20 border border-red-500/30 animate-ping" />
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleMicToggle}
+                        className={`relative z-10 w-16 h-16 rounded-full flex items-center justify-center border transition-all cursor-pointer shadow-lg active:scale-95 ${
+                          isRecording
+                            ? 'bg-red-500 border-red-400 text-white shadow-red-500/20'
+                            : 'bg-slate-900 border-slate-800 text-indigo-400 hover:text-indigo-300 hover:border-indigo-500/40'
+                        }`}
+                        title={isRecording ? "Stop Capture" : "Start Speaking"}
+                      >
+                        {isRecording ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+                      </button>
+                    </div>
+                  )}
 
                   <div className="text-center space-y-1">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                      {isRecording ? "Capturing your audio... Click mic to stop" : "Click mic to speak your answer"}
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                      {!speechSupported
+                        ? "Voice input not supported in this browser — type your answer below"
+                        : isRecording
+                        ? "Capturing your audio... Click mic to stop"
+                        : "Click mic to speak or edit/type your answer below"}
                     </span>
-                    <span className="text-[8px] font-extrabold text-slate-600 uppercase tracking-widest block">Note: Verbal test round. Typing is disabled.</span>
                   </div>
 
-                  {/* Real-time speech transcription preview */}
-                  <AnimatePresence>
-                    {currentInput.trim() && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 10 }}
-                        className="bg-slate-900 border border-slate-850 p-4 rounded-2xl w-full max-w-lg space-y-3 shadow-md shadow-slate-950/20"
-                      >
-                        <div className="flex justify-between items-center border-b border-slate-850 pb-1.5">
-                          <span className="text-[9px] font-extrabold text-indigo-400 uppercase tracking-wider">Live Speech Transcript Preview</span>
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        </div>
-                        <p className="text-[11px] text-slate-300 leading-normal italic text-left">"{currentInput}"</p>
-                        
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            handleSendMessage(e);
-                          }}
-                          disabled={loadingReply}
-                          className="w-full py-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800/40 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-md shadow-indigo-600/10 cursor-pointer flex items-center justify-center gap-2"
-                        >
-                          <Send className="h-3.5 w-3.5" />
-                          <span>Submit Answer</span>
-                        </button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  {/* Editable Answer Box */}
+                  <div className="bg-slate-900 border border-slate-850 p-4 rounded-2xl w-full max-w-lg space-y-3 shadow-md shadow-slate-950/20">
+                    <div className="flex justify-between items-center border-b border-slate-850 pb-1.5">
+                      <span className="text-[9px] font-extrabold text-indigo-400 uppercase tracking-wider">Your Answer Transcript</span>
+                      <span className={`w-1.5 h-1.5 rounded-full ${isRecording ? 'bg-red-500 animate-pulse' : 'bg-emerald-500'}`} />
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={currentInput}
+                      onChange={(e) => setCurrentInput(e.target.value)}
+                      placeholder={isRecording ? "Listening..." : "Speak using the microphone or type your response here..."}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-indigo-500 resize-none"
+                      disabled={loadingReply}
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => handleSendMessage(e)}
+                      disabled={!currentInput.trim() || loadingReply}
+                      className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800/40 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-md shadow-indigo-600/10 cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>{loadingReply ? 'AI Evaluating...' : 'Submit Answer'}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -932,6 +998,12 @@ export default function InterviewPage() {
                       </div>
                     )}
                   </div>
+
+                  {cameraCoveredMsg && (
+                    <div className="bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold px-3 py-2 rounded-xl text-center">
+                      ⚠️ {cameraCoveredMsg}
+                    </div>
+                  )}
 
                   {/* Real-time speech wave indicator */}
                   <div className="flex items-center justify-center gap-1 h-3.5 bg-slate-950/60 border border-slate-850/60 rounded-lg p-1.5">
@@ -1136,7 +1208,13 @@ export default function InterviewPage() {
                   </div>
                   <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-850 text-center space-y-1">
                     <div className="text-[9px] text-slate-505 font-bold uppercase">Filler Words</div>
-                    <div className="text-xs font-black text-red-400">3 ("uh", "like")</div>
+                    <div className="text-xs font-black text-amber-400">
+                      {(() => {
+                        const text = transcript.filter(t => t.role === 'user').map(t => t.text).join(' ').toLowerCase();
+                        const count = (text.match(/\b(um|uh|like|basically|actually|literally)\b/g) || []).length;
+                        return `${count} detected`;
+                      })()}
+                    </div>
                   </div>
                   <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-850 text-center space-y-1">
                     <div className="text-[9px] text-slate-505 font-bold uppercase">Body Posture</div>

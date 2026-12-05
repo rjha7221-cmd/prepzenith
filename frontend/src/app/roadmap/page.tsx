@@ -209,6 +209,26 @@ export default function RoadmapPage() {
             </p>
           </div>
 
+          {/* Visual Hero Banner */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+            className="relative rounded-3xl overflow-hidden h-36 border border-slate-800/80 shadow-xl group"
+          >
+            <img
+              src="/notes_journal_banner.png"
+              alt="AI Study Roadmap Planner"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent flex items-end p-5">
+              <div>
+                <span className="text-[9px] font-extrabold text-indigo-400 uppercase tracking-widest block">GROQ AI ROADMAP ARCHITECT</span>
+                <h2 className="text-base font-black text-white uppercase tracking-tight">Personalized 4-Month Placement Strategy</h2>
+              </div>
+            </div>
+          </motion.div>
+
           {/* Navigation sub-tabs */}
           <div className="flex border-b border-slate-850 gap-4">
             <button
