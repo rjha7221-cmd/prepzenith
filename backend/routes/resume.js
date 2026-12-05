@@ -8,6 +8,7 @@ import { createRequire } from 'module';
 import db from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { fileURLToPath } from 'url';
+import { callAIJson, hasAIConfigured } from '../utils/aiClient.js';
 
 const require = createRequire(import.meta.url);
 const pdf = require('pdf-parse');
@@ -19,7 +20,7 @@ const uploadsDir = path.join(__dirname, '..', 'uploads');
 const router = express.Router();
 const upload = multer({ dest: uploadsDir });
 
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || '';
 
 // UPLOAD & ANALYZE RESUME
 router.post('/analyze', authenticateToken, upload.single('resume'), async (req, res) => {
@@ -41,31 +42,78 @@ router.post('/analyze', authenticateToken, upload.single('resume'), async (req, 
     fs.copyFileSync(tempPath, targetPath);
     fs.unlinkSync(tempPath);
 
-    // Call FastAPI AI service to analyze resume
-    let analysisResult = null;
+    // Extract text from PDF once for AI & fallback analysis
+    const dataBuffer = fs.readFileSync(targetPath);
+    let parsedText = '';
     try {
-      const formData = new FormData();
-      // Node 18+ has native File and FormData, but Axios handles standard js objects with blobs or files.
-      // We can read file stream and post to FastAPI.
-      const fileStream = fs.createReadStream(targetPath);
-      
-      // Let's call the AI Python service
-      const response = await axios.postForm(`${AI_SERVICE_URL}/resume/analyze`, {
-        file: fileStream
-      });
-      analysisResult = response.data;
-    } catch (aiError) {
-      console.warn("FastAPI AI service not available or error occurred. Running local dynamic parsing.", aiError.message);
-      
-      const dataBuffer = fs.readFileSync(targetPath);
-      let parsedText = '';
+      const pdfData = await pdf(dataBuffer);
+      parsedText = pdfData.text || '';
+    } catch (pdfErr) {
+      console.warn("pdf-parse failed, reading buffer as raw string:", pdfErr.message);
+      parsedText = dataBuffer.toString('utf-8');
+    }
+
+    let analysisResult = null;
+
+    if (hasAIConfigured() && parsedText.trim().length > 20) {
       try {
-        const pdfData = await pdf(dataBuffer);
-        parsedText = pdfData.text || '';
-      } catch (pdfErr) {
-        console.warn("pdf-parse failed, reading buffer as raw string:", pdfErr.message);
-        parsedText = dataBuffer.toString('utf-8');
+        const aiAnalysis = await callAIJson({
+          messages: [
+            {
+              role: 'system',
+              content: `You are an expert ATS (Applicant Tracking System) Resume Analyzer and Technical Recruiter.
+Analyze the candidate's resume text and return ONLY valid JSON with:
+- "ats_score": integer 35-98
+- "grammar_score": integer 40-98
+- "formatting_score": integer 40-98
+- "keywords_missing": array of 4-8 important industry/SDE keywords missing from the resume
+- "suggestions": array of 3-5 concrete, actionable improvement tips referencing what is or isn't in the resume
+- "skills_detected": array of detected technical & soft skills
+- "education": array of { "degree": string, "school": string, "year": string }
+- "experience": array of { "role": string, "company": string, "duration": string }
+- "projects": array of { "title": string, "tech": string, "description": string }`,
+            },
+            {
+              role: 'user',
+              content: `Resume Filename: ${originalName}\n\nResume Text:\n${parsedText.slice(0, 8000)}`,
+            },
+          ],
+          temperature: 0.3,
+          maxTokens: 1200,
+        });
+
+        if (aiAnalysis && typeof aiAnalysis.ats_score === 'number') {
+          const clampScore = (v, fb) => Math.min(98, Math.max(35, Math.round(Number(v) || fb)));
+          analysisResult = {
+            ats_score: clampScore(aiAnalysis.ats_score, 72),
+            grammar_score: clampScore(aiAnalysis.grammar_score, 80),
+            formatting_score: clampScore(aiAnalysis.formatting_score, 78),
+            keywords_missing: Array.isArray(aiAnalysis.keywords_missing) ? aiAnalysis.keywords_missing : [],
+            suggestions: Array.isArray(aiAnalysis.suggestions) ? aiAnalysis.suggestions : [],
+            skills_detected: Array.isArray(aiAnalysis.skills_detected) ? aiAnalysis.skills_detected : [],
+            education: Array.isArray(aiAnalysis.education) ? aiAnalysis.education : [],
+            experience: Array.isArray(aiAnalysis.experience) ? aiAnalysis.experience : [],
+            projects: Array.isArray(aiAnalysis.projects) ? aiAnalysis.projects : [],
+          };
+        }
+      } catch (aiErr) {
+        console.warn("AI resume analysis failed, trying fallback:", aiErr.message);
       }
+    }
+
+    if (!analysisResult && AI_SERVICE_URL) {
+      try {
+        const fileStream = fs.createReadStream(targetPath);
+        const response = await axios.postForm(`${AI_SERVICE_URL}/resume/analyze`, {
+          file: fileStream
+        });
+        analysisResult = response.data;
+      } catch (aiError) {
+        console.warn("FastAPI AI service not available:", aiError.message);
+      }
+    }
+
+    if (!analysisResult) {
 
       // SDE skill scanner
       const standardSkills = [
@@ -328,6 +376,39 @@ router.post('/tailor', authenticateToken, async (req, res) => {
 
     const originalScore = latestResume ? latestResume.ats_score : 60;
     const currentSkills = latestResume ? (latestResume.skills_detected || []) : [];
+
+    if (hasAIConfigured()) {
+      try {
+        const aiTailor = await callAIJson({
+          messages: [
+            {
+              role: 'system',
+              content: `You are an expert ATS Resume Optimization Coach. Compare the candidate's current resume skills/experience against the Target Job Description and return ONLY valid JSON with:
+- "tailoredScore": integer (${originalScore}..98)
+- "missingKeywords": array of 3-8 specific skills/keywords from the Job Description missing from the candidate's current skills
+- "tailoredResumeText": formatted multi-line string containing [OPTIMIZED PROFESSIONAL SUMMARY], [RECOMMENDED KEYWORDS TO ADD], and [TAILORED BULLET POINTS & ACTION PLAN]`,
+            },
+            {
+              role: 'user',
+              content: `Current Skills: ${JSON.stringify(currentSkills)}\nCurrent Experience: ${JSON.stringify(latestResume?.experience || [])}\nCurrent Projects: ${JSON.stringify(latestResume?.projects || [])}\n\nTarget Job Description:\n${jobDescription.slice(0, 4000)}`,
+            },
+          ],
+          temperature: 0.4,
+          maxTokens: 900,
+        });
+
+        if (aiTailor && typeof aiTailor.tailoredResumeText === 'string') {
+          return res.json({
+            originalScore,
+            tailoredScore: Math.min(98, Math.max(originalScore, Math.round(Number(aiTailor.tailoredScore) || originalScore + 10))),
+            missingKeywords: Array.isArray(aiTailor.missingKeywords) ? aiTailor.missingKeywords : [],
+            tailoredResumeText: aiTailor.tailoredResumeText,
+          });
+        }
+      } catch (aiErr) {
+        console.warn("AI resume tailor failed, using local fallback:", aiErr.message);
+      }
+    }
 
     // Scan Job Description for keywords
     const standardSkills = [

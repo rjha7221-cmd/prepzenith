@@ -1,13 +1,8 @@
 import express from 'express';
-import axios from 'axios';
-import dotenv from 'dotenv';
 import { authenticateToken } from '../middleware/auth.js';
-
-dotenv.config();
+import { callAI, hasAIConfigured } from '../utils/aiClient.js';
 
 const router = express.Router();
-const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_API_KEY = process.env.GROQ_API_KEY;
 
 // CHAT WITH MENTOR
 router.post('/', authenticateToken, async (req, res) => {
@@ -40,29 +35,16 @@ router.post('/', authenticateToken, async (req, res) => {
   }
   messages.push({ role: 'user', content: message });
 
-  if (GROQ_API_KEY) {
+  if (hasAIConfigured()) {
     try {
-      console.log(`[Groq AI] Sending chat completion request with model llama3-8b-8192...`);
-      const response = await axios.post(
-        GROQ_API_URL,
-        {
-          model: 'llama3-8b-8192',
-          messages,
-          temperature: 0.7,
-          max_tokens: 1024
-        },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${GROQ_API_KEY}`
-          }
-        }
-      );
-
-      const reply = response.data.choices[0].message.content;
+      const reply = await callAI({
+        messages,
+        temperature: 0.7,
+        maxTokens: 1024,
+      });
       return res.json({ reply });
     } catch (error) {
-      console.error("Groq API Completion Error:", error.response?.data || error.message);
+      console.error("AI Completion Error:", error.response?.data || error.message);
       // Fall through to mock response on failure
     }
   }

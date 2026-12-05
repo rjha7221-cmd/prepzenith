@@ -3,9 +3,10 @@ import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import db from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
+import { callAI, callAIJson, hasAIConfigured } from '../utils/aiClient.js';
 
 const router = express.Router();
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || '';
 
 // Active in-memory session store (in a real app, this might go to Redis or DB)
 const activeSessions = new Map();
@@ -44,22 +45,48 @@ router.post('/start', authenticateToken, async (req, res) => {
       console.warn("Failed to retrieve resume for interview customization:", e.message);
     }
 
-    // 2. Initialize FastAPI session or create mock initial question
+    // 2. Initialize AI opening question (Groq/Grok -> optional FastAPI -> fallback)
     let initialQuestion = "";
     const skills = resumeDetails?.skills_detected || [];
     const projects = resumeDetails?.projects || [];
 
-    try {
-      const response = await axios.post(`${AI_SERVICE_URL}/interview/start`, {
-        session_id: sessionId,
-        type,
-        role_target: roleTarget,
-        skills,
-        projects
-      });
-      initialQuestion = response.data.question;
-    } catch (aiError) {
-      console.warn("FastAPI AI service not available. Generating standard initial question.");
+    if (hasAIConfigured()) {
+      try {
+        initialQuestion = await callAI({
+          messages: [
+            {
+              role: 'system',
+              content: `You are an experienced ${type} interviewer hiring for a ${roleTarget} position. Greet the candidate briefly and ask one clear, engaging opening question. If skills or projects are provided, tailor technical questions to them. Keep it to 2-3 sentences.`,
+            },
+            {
+              role: 'user',
+              content: `Interview Type: ${type}\nTarget Role: ${roleTarget}\nCandidate Skills: ${JSON.stringify(skills)}\nCandidate Projects: ${JSON.stringify(projects)}`,
+            },
+          ],
+          temperature: 0.7,
+          maxTokens: 200,
+        });
+      } catch (aiErr) {
+        console.warn("AI /start failed, trying fallback:", aiErr.message);
+      }
+    }
+
+    if (!initialQuestion && AI_SERVICE_URL) {
+      try {
+        const response = await axios.post(`${AI_SERVICE_URL}/interview/start`, {
+          session_id: sessionId,
+          type,
+          role_target: roleTarget,
+          skills,
+          projects
+        });
+        initialQuestion = response.data.question;
+      } catch (aiError) {
+        console.warn("FastAPI AI service not available.");
+      }
+    }
+
+    if (!initialQuestion) {
       if (type === 'HR') {
         initialQuestion = `Hello! Welcome to your HR mock interview. Let's start with a classic question: Tell me about yourself and your background.`;
       } else {
@@ -107,20 +134,65 @@ router.post('/message', authenticateToken, async (req, res) => {
 
   try {
     let nextQuestion = "";
-    try {
-      const response = await axios.post(`${AI_SERVICE_URL}/interview/message`, {
-        session_id: sessionId,
-        message,
-        transcript: session.transcript
-      });
-      nextQuestion = response.data.question;
-    } catch (aiError) {
-      console.warn("FastAPI AI service error. Generating mock follow-up.");
-      
-      const lastAssistantQuestion = session.transcript
-        .filter(t => t.role === 'assistant')
-        .slice(-1)[0]?.text || "";
+    const turnCount = session.transcript.filter(t => t.role === 'user').length;
+    const lastAssistantQuestion = session.transcript
+      .filter(t => t.role === 'assistant')
+      .slice(-1)[0]?.text || "";
 
+    if (hasAIConfigured()) {
+      try {
+        const transcriptFormatted = session.transcript
+          .map(t => `${t.role === 'assistant' ? 'Interviewer' : 'Candidate'}: ${t.text}`)
+          .join('\n');
+
+        const aiResp = await callAIJson({
+          messages: [
+            {
+              role: 'system',
+              content: `You are conducting a ${session.type} mock interview for the role "${session.roleTarget}".
+Candidate skills: ${JSON.stringify(session.skills || [])}.
+Candidate projects: ${JSON.stringify(session.projects || [])}.
+Current completed candidate turn count: ${turnCount} (target interview length: 5 questions).
+
+Evaluate the candidate's latest reply to "${lastAssistantQuestion}".
+Return ONLY valid JSON with:
+- "isRelevant": boolean (false ONLY if the answer is gibberish, completely off-topic, or < 3 words without answering)
+- "reply": string (If isRelevant is false, politely ask them to re-answer the question clearly and repeat the question. If isRelevant is true and turnCount < 5, give 1 sentence of specific constructive feedback and ask ONE new relevant follow-up question. If turnCount >= 5, give brief feedback and thank them, instructing them to click 'Finish & Grade' to view their performance report.)`,
+            },
+            {
+              role: 'user',
+              content: `Interview Transcript:\n${transcriptFormatted}`,
+            },
+          ],
+          temperature: 0.65,
+          maxTokens: 320,
+        });
+
+        if (aiResp && typeof aiResp.reply === 'string' && aiResp.reply.trim()) {
+          if (aiResp.isRelevant === false) {
+            session.transcript.pop();
+          }
+          nextQuestion = aiResp.reply.trim();
+        }
+      } catch (aiErr) {
+        console.warn("AI /message failed, trying fallback:", aiErr.message);
+      }
+    }
+
+    if (!nextQuestion && AI_SERVICE_URL) {
+      try {
+        const response = await axios.post(`${AI_SERVICE_URL}/interview/message`, {
+          session_id: sessionId,
+          message,
+          transcript: session.transcript
+        });
+        nextQuestion = response.data.question;
+      } catch (aiError) {
+        console.warn("FastAPI AI service error.");
+      }
+    }
+
+    if (!nextQuestion) {
       const userAnswersWords = message.toLowerCase().split(/\s+/).filter(Boolean);
       let isIrrelevant = false;
 
@@ -143,8 +215,6 @@ router.post('/message', authenticateToken, async (req, res) => {
         // Remove the invalid user answer so they can re-try
         session.transcript.pop();
       } else {
-        const turnCount = session.transcript.filter(t => t.role === 'user').length;
-        
         let feedback = "";
         const wordCount = message.trim().split(/\s+/).filter(Boolean).length;
         if (wordCount < 6) {
@@ -217,16 +287,92 @@ router.post('/submit', authenticateToken, async (req, res) => {
 
   try {
     let evaluation = null;
-    try {
-      const response = await axios.post(`${AI_SERVICE_URL}/interview/evaluate`, {
-        session_id: sessionId,
-        type: session.type,
-        role_target: session.roleTarget,
-        transcript: session.transcript
-      });
-      evaluation = response.data;
-    } catch (aiError) {
-      console.warn("FastAPI AI service unavailable. Generating mock interview evaluation.");
+    const userAnswersText = session.transcript.filter(t => t.role === 'user').map(t => t.text).join(' ');
+    const totalWords = userAnswersText.split(/\s+/).filter(Boolean).length;
+
+    if (!disqualified && totalWords > 5 && hasAIConfigured()) {
+      try {
+        const transcriptFormatted = session.transcript
+          .map(t => `${t.role === 'assistant' ? 'Interviewer' : 'Candidate'}: ${t.text}`)
+          .join('\n');
+
+        const aiEval = await callAIJson({
+          messages: [
+            {
+              role: 'system',
+              content: `You are an expert technical & HR placement evaluator. Grade the candidate's ${session.type} interview for "${session.roleTarget}" strictly and fairly based on the transcript.
+Return ONLY valid JSON with:
+- "communication_score": integer 10-98
+- "confidence_score": integer 10-98
+- "grammar_score": integer 10-98
+- "professional_score": integer 10-98
+- "speaking_speed_wpm": integer 90-150
+- "strong_topics": array of 2-3 short strings
+- "weak_topics": array of 2-3 short strings
+- "improvement_plan": array of 2-3 objects { "topic": string, "advice": string }
+- "summary": 2-3 sentence constructive evaluation summary`,
+            },
+            {
+              role: 'user',
+              content: `Transcript:\n${transcriptFormatted}`,
+            },
+          ],
+          temperature: 0.4,
+          maxTokens: 700,
+        });
+
+        if (aiEval && typeof aiEval.communication_score === 'number') {
+          const clamp = (n) => Math.min(98, Math.max(10, Math.round(Number(n) || 50)));
+          let comm = clamp(aiEval.communication_score);
+          let conf = clamp(aiEval.confidence_score);
+          let gram = clamp(aiEval.grammar_score);
+          let prof = clamp(aiEval.professional_score);
+
+          if (tabSwitches && tabSwitches > 0) {
+            const penalty = tabSwitches * 15;
+            comm = Math.max(10, comm - penalty);
+            conf = Math.max(10, conf - penalty);
+            prof = Math.max(10, prof - penalty);
+          }
+
+          let summary = aiEval.summary || 'Interview evaluated by AI coach.';
+          if (tabSwitches && tabSwitches > 0) {
+            summary += ` Note: Candidate triggered ${tabSwitches} proctoring tab-switch warnings during this assessment session.`;
+          }
+
+          evaluation = {
+            communication_score: comm,
+            confidence_score: conf,
+            grammar_score: gram,
+            professional_score: prof,
+            speaking_speed_wpm: Math.min(160, Math.max(80, Math.round(Number(aiEval.speaking_speed_wpm) || 120))),
+            overall_score: Math.round((comm + conf + gram + prof) / 4),
+            strong_topics: Array.isArray(aiEval.strong_topics) ? aiEval.strong_topics : ['Structured answers'],
+            weak_topics: Array.isArray(aiEval.weak_topics) ? aiEval.weak_topics : ['Technical depth'],
+            improvement_plan: Array.isArray(aiEval.improvement_plan) ? aiEval.improvement_plan : [],
+            summary,
+          };
+        }
+      } catch (aiErr) {
+        console.warn("AI /submit evaluation failed, falling back:", aiErr.message);
+      }
+    }
+
+    if (!evaluation && AI_SERVICE_URL) {
+      try {
+        const response = await axios.post(`${AI_SERVICE_URL}/interview/evaluate`, {
+          session_id: sessionId,
+          type: session.type,
+          role_target: session.roleTarget,
+          transcript: session.transcript
+        });
+        evaluation = response.data;
+      } catch (aiError) {
+        console.warn("FastAPI AI service unavailable.");
+      }
+    }
+
+    if (!evaluation) {
       
       const userAnswers = session.transcript.filter(t => t.role === 'user').map(t => t.text).join(' ');
       const totalWords = userAnswers.split(/\s+/).filter(Boolean).length;

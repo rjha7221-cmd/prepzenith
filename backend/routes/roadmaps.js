@@ -3,9 +3,10 @@ import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import db from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
+import { callAIJson, hasAIConfigured } from '../utils/aiClient.js';
 
 const router = express.Router();
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || '';
 
 // GET CURRENT USER ROADMAP
 router.get('/', authenticateToken, async (req, res) => {
@@ -44,15 +45,44 @@ router.post('/generate', authenticateToken, async (req, res) => {
 
   try {
     let steps = [];
-    try {
-      const response = await axios.post(`${AI_SERVICE_URL}/roadmap/generate`, {
-        target_company: targetCompany,
-        role: role
-      });
-      steps = response.data.steps;
-    } catch (aiError) {
-      console.warn("FastAPI AI service not available. Generating default roadmap.");
-      
+    if (hasAIConfigured()) {
+      try {
+        const aiRoadmap = await callAIJson({
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are an expert technical placement strategist. Return ONLY valid JSON with a "steps" array of exactly 4 monthly phases. Each phase must have "title" (string, e.g. "Month 1: ..."), "topics" (array of 4-5 concise strings), and "goals" (array of 2-3 actionable strings).',
+            },
+            {
+              role: 'user',
+              content: `Create a personalized 4-month placement preparation roadmap for targeting ${targetCompany} for the role of ${role}. Include company-specific DSA, core CS, system design, and interview prep topics.`,
+            },
+          ],
+          temperature: 0.6,
+          maxTokens: 1200,
+        });
+        if (Array.isArray(aiRoadmap?.steps) && aiRoadmap.steps.length > 0) {
+          steps = aiRoadmap.steps;
+        }
+      } catch (aiErr) {
+        console.warn("AI roadmap generation failed, trying fallback:", aiErr.message);
+      }
+    }
+
+    if (steps.length === 0 && AI_SERVICE_URL) {
+      try {
+        const response = await axios.post(`${AI_SERVICE_URL}/roadmap/generate`, {
+          target_company: targetCompany,
+          role: role
+        });
+        steps = response.data.steps;
+      } catch (aiError) {
+        console.warn("FastAPI AI service not available.");
+      }
+    }
+
+    if (!Array.isArray(steps) || steps.length === 0) {
       steps = [
         {
           title: "Month 1: Core Algorithms & Foundations",
